@@ -10,11 +10,21 @@ public class Species
     public Guid Id { get; set; } = Guid.NewGuid();
 
     // Species identification
+
+    /// <summary>
+    /// Accepted scientific name used to uniquely identify
+    /// a species within the reference catalog.
+    /// </summary>
     public string ScientificName { get; set; } = string.Empty;
 
     public string? CommonName { get; set; }
 
     // Species classification
+
+    /// <summary>
+    /// Optional general biological classification, such as
+    /// Mammal, Bird, Reptile, or Insect.
+    /// </summary>
     public string? TaxonomicGroup { get; set; }
 
     public string? Description { get; set; }
