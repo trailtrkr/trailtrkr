@@ -1,15 +1,13 @@
 namespace TrailTrkr.Api.Data.Entities;
 
-
-/// Defines a permitted review status for a specific
-/// report type.
-
+/// <summary>
+/// Defines a permitted review status shared by all
+/// report types supported by the system.
+/// </summary>
 public class ReportStatus
 {
+    // Primary key
     public Guid Id { get; set; } = Guid.NewGuid();
-
-    // Foreign key
-    public Guid ReportTypeId { get; set; }
 
     // Status information
     public string Code { get; set; } = string.Empty;
@@ -19,5 +17,6 @@ public class ReportStatus
     public string? Description { get; set; }
 
     // Navigation property
-    public ReportType ReportType { get; set; } = null!;
+    public ICollection<Report> Reports { get; set; }
+        = new List<Report>();
 }

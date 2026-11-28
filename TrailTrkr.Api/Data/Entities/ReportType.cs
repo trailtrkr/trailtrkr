@@ -1,10 +1,12 @@
 namespace TrailTrkr.Api.Data.Entities;
 
 /// <summary>
-/// Defines a category of report supported by the system.
+/// Defines a category of report supported by the system,
+/// independently of its review status.
 /// </summary>
 public class ReportType
 {
+    // Primary key
     public Guid Id { get; set; } = Guid.NewGuid();
 
     // Classification information
@@ -15,6 +17,6 @@ public class ReportType
     public string? Description { get; set; }
 
     // Navigation property
-    public ICollection<ReportStatus> ReportStatuses { get; set; }
-        = new List<ReportStatus>();
+    public ICollection<Report> Reports { get; set; }
+        = new List<Report>();
 }

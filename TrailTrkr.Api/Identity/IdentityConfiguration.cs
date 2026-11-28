@@ -1,20 +1,31 @@
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.DependencyInjection;
+using TrailTrkr.Api.Data;
 
 namespace TrailTrkr.Api.Identity;
 
 /// <summary>
-/// Defines the authentication security and account
-/// management settings used by ASP.NET Core Identity.
+/// Registers ASP.NET Core Identity services and defines
+/// authentication security and account management settings
+/// for Trailtrkr.
 /// </summary>
 public static class IdentityConfiguration
 {
     /// <summary>
-    /// Configures Trailtrkr's Identity security policies.
+    /// Registers Trailtrkr's Identity services and
+    /// configures its account security policies.
     /// </summary>
     public static IServiceCollection ConfigureTrailtrkrIdentity(
         this IServiceCollection services)
     {
+        // Register core ASP.NET Core Identity services
+        services.AddIdentityCore<ApplicationUser>()
+            .AddRoles<IdentityRole<Guid>>()
+            .AddEntityFrameworkStores<ApplicationDbContext>()
+            .AddSignInManager()
+            .AddDefaultTokenProviders();
+
+        // Configure Identity security policies
         services.Configure<IdentityOptions>(options =>
         {
             // Password requirements
@@ -46,6 +57,9 @@ public static class IdentityConfiguration
             {
                 options.TokenLifespan = TimeSpan.FromHours(1);
             });
+
+        // Register the application role initializer
+        services.AddScoped<RoleInitializer>();
 
         return services;
     }

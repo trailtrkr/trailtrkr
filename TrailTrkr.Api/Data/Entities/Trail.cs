@@ -9,9 +9,12 @@ namespace TrailTrkr.Api.Data.Entities;
 /// </summary>
 public class Trail
 {
+    // Primary key
     public Guid Id { get; set; } = Guid.NewGuid();
 
     // External data source
+    // Both identifiers should be populated together
+    // or remain null for locally maintained trails.
     public Guid? TrailSourceId { get; set; }
 
     public string? ExternalTrailId { get; set; }
@@ -21,14 +24,26 @@ public class Trail
 
     public string? Description { get; set; }
 
+    /// <summary>
+    /// Provider-reported or independently established trail
+    /// length in miles, rather than a derived geometry length.
+    /// </summary>
     public decimal? LengthMiles { get; set; }
 
     public TrailDifficulty Difficulty { get; set; }
         = TrailDifficulty.Unknown;
 
     // Spatial information
+
+    /// <summary>
+    /// Designated trail access point, which may differ
+    /// from the starting coordinate of the trail path.
+    /// </summary>
     public Point Trailhead { get; set; } = null!;
 
+    /// <summary>
+    /// Optional spatial representation of the trail route.
+    /// </summary>
     public LineString? Path { get; set; }
 
     // Record metadata
