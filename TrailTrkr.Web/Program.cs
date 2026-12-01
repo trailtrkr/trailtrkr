@@ -43,9 +43,7 @@ app.MapStaticAssets();
 // Mock sign-in/sign-out form handlers. TrailTrkr.Api is not involved.
 app.MapDemoAuthEndpoints();
 
-// Pages and layouts come from the TrailTrkr.Shared project.
 app.MapRazorComponents<App>()
-   .AddInteractiveServerRenderMode()
-   .AddAdditionalAssemblies(typeof(TrailTrkr.Shared._Imports).Assembly);
+   .AddInteractiveServerRenderMode();
 
 app.Run();

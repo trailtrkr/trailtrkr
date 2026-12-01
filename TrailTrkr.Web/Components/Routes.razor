@@ -1,6 +1,5 @@
 <Router AppAssembly="typeof(Program).Assembly"
-        NotFoundPage="typeof(TrailTrkr.Shared.Components.Pages.NotFound)"
-        AdditionalAssemblies="new[] { typeof(TrailTrkr.Shared._Imports).Assembly }">
+        NotFoundPage="typeof(Pages.NotFound)">
     <Found Context="routeData">
         @* Enforces [Authorize] on in-app navigation, not only on full page loads. *@
         <AuthorizeRouteView RouteData="routeData" DefaultLayout="typeof(AdminLayout)">

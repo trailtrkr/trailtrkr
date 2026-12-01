@@ -1,0 +1,17 @@
+@page "/"
+@using System.Security.Claims
+@inject NavigationManager Navigation
+
+@code {
+    [CascadingParameter]
+    private Task<AuthenticationState> AuthState { get; set; } = default!;
+
+    // The portal has no home page of its own: send each user to their
+    // role's landing page, or to sign in if they are signed out.
+    protected override async Task OnInitializedAsync()
+    {
+        var user = (await AuthState).User;
+        var account = DemoAccount.Find(user.FindFirst(ClaimTypes.Email)?.Value);
+        Navigation.NavigateTo(account?.HomePath ?? "/login", replace: true);
+    }
+}
