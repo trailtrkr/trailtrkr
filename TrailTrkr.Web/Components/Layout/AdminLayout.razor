@@ -16,7 +16,8 @@
                     <RadzenBadge Text="@RoleLabel(context.User)" BadgeStyle="BadgeStyle.Secondary" />
                     <form method="post" action="/auth/logout">
                         <AntiforgeryToken />
-                        <RadzenButton ButtonType="ButtonType.Submit" Text="Sign out" Variant="Variant.Text" />
+                        <RadzenButton ButtonType="ButtonType.Submit" Text="Sign out" Variant="Variant.Text"
+                                      Style="color: inherit;" />
                     </form>
                 </RadzenStack>
             </AuthorizeView>
