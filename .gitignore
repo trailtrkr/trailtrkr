@@ -21,6 +21,8 @@ bld/
 [Ll]ogs/
 artifacts/
 
+.claude/
+
 # Visual Studio cache / options / user-specific files
 .vs/
 *.rsuser
