@@ -1,0 +1,18 @@
+@page "/access-denied"
+@layout AuthLayout
+@inject NavigationManager Navigation
+
+<PageTitle>Access denied • TrailTrkr</PageTitle>
+
+<RadzenAlert AlertStyle="AlertStyle.Warning" Variant="Variant.Flat" AllowClose="false">
+    Your account doesn't have access to that page.
+</RadzenAlert>
+
+<RadzenStack Orientation="Orientation.Horizontal" Gap="0.5rem" Wrap="FlexWrap.Wrap">
+    <RadzenButton Text="Back to the portal" Click="@(() => Navigation.NavigateTo("/"))" />
+    @* Signing out lets the user try an account that does have access. *@
+    <form method="post" action="/auth/logout">
+        <AntiforgeryToken />
+        <RadzenButton ButtonType="ButtonType.Submit" Text="Sign in as someone else" Variant="Variant.Outlined" />
+    </form>
+</RadzenStack>
