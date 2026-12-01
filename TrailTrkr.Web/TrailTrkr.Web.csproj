@@ -11,4 +11,8 @@
     <ProjectReference Include="..\TrailTrkr.Shared\TrailTrkr.Shared.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <PackageReference Include="Radzen.Blazor" Version="13.4.1" />
+  </ItemGroup>
+
 </Project>

@@ -1,3 +1,4 @@
+using Radzen;
 using TrailTrkr.Web.Components;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -5,6 +6,9 @@ var builder = WebApplication.CreateBuilder(args);
 // Add services to the container.
 builder.Services.AddRazorComponents()
     .AddInteractiveServerComponents();
+
+// Radzen UI components (data grids, charts, dialogs, notifications).
+builder.Services.AddRadzenComponents();
 
 var app = builder.Build();
 
