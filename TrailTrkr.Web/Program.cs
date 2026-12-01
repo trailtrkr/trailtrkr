@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Radzen;
 using TrailTrkr.Web.Components;
+using TrailTrkr.Web.Mock;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -38,6 +39,9 @@ app.UseAuthentication();
 app.UseAuthorization();
 app.UseAntiforgery();
 app.MapStaticAssets();
+
+// Mock sign-in/sign-out form handlers. TrailTrkr.Api is not involved.
+app.MapDemoAuthEndpoints();
 
 // Pages and layouts come from the TrailTrkr.Shared project.
 app.MapRazorComponents<App>()
