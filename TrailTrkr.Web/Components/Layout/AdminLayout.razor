@@ -25,10 +25,10 @@
     <RadzenSidebar @bind-Expanded="sidebarExpanded">
         @* Only links the signed-in role may use are shown (SDS 6.2.2). *@
         <RadzenPanelMenu>
-            <AuthorizeView Roles="@($"{PortalRoles.Reviewer},{PortalRoles.Admin}")">
+            <AuthorizeView Roles="@PortalRoles.ReviewAccess">
                 <RadzenPanelMenuItem Text="Review queue" Icon="fact_check" Path="review" />
             </AuthorizeView>
-            <AuthorizeView Roles="@($"{PortalRoles.Scientist},{PortalRoles.Admin}")">
+            <AuthorizeView Roles="@PortalRoles.AnalysisAccess">
                 <RadzenPanelMenuItem Text="Analysis overview" Icon="insights" Path="analysis" />
             </AuthorizeView>
         </RadzenPanelMenu>

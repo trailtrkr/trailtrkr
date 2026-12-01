@@ -8,6 +8,10 @@ public static class PortalRoles
     public const string Reviewer = "Reviewer";
     public const string Scientist = "Scientist";
     public const string Admin = "Admin";
+
+    // Comma-separated role lists for [Authorize] and AuthorizeView.
+    public const string ReviewAccess = Reviewer + "," + Admin;
+    public const string AnalysisAccess = Scientist + "," + Admin;
 }
 
 /// <summary>
