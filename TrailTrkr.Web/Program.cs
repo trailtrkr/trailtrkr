@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Authentication.Cookies;
 using Radzen;
 using TrailTrkr.Web.Components;
 
@@ -9,6 +10,17 @@ builder.Services.AddRazorComponents()
 
 // Radzen UI components (data grids, charts, dialogs, notifications).
 builder.Services.AddRadzenComponents();
+
+// Cookie authentication with the real ASP.NET Core authorization model.
+// Sign-in itself is mocked against hardcoded demo accounts.
+builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
+    .AddCookie(options =>
+    {
+        options.LoginPath = "/login";
+        options.AccessDeniedPath = "/access-denied";
+    });
+builder.Services.AddAuthorization();
+builder.Services.AddCascadingAuthenticationState();
 
 var app = builder.Build();
 
@@ -22,6 +34,8 @@ if (!app.Environment.IsDevelopment())
 
 app.UseStatusCodePagesWithReExecute("/not-found", createScopeForStatusCodePages: true);
 app.UseHttpsRedirection();
+app.UseAuthentication();
+app.UseAuthorization();
 app.UseAntiforgery();
 app.MapStaticAssets();
 
