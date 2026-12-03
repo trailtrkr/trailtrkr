@@ -1,0 +1,224 @@
+@inject IAuthService AuthService
+@inject ApiServerSettings ApiSettings
+@inject NavigationManager Navigation
+
+<div class="mobile-shell">
+    <header class="mobile-topbar">
+        <div class="brand-group">
+            <span class="brand-logo" aria-hidden="true">
+                <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="m8 3 4 8 5-5 5 15H2L8 3z"/>
+                </svg>
+            </span>
+            <div>
+                <div class="brand-title">TrailTrkr</div>
+                <div class="brand-subtitle">Field &amp; Trail Companion</div>
+            </div>
+        </div>
+        <span class="gps-badge">TrailUser Auth</span>
+    </header>
+
+    <main class="mobile-viewport login-gate-viewport">
+        <section class="mobile-screen">
+            <div class="explore-hero">
+                <div class="explore-hero-text">
+                    <h1>Welcome to TrailTrkr</h1>
+                    <p>Sign in or create a <strong>TrailUser</strong> account to record hikes, submit field reports, create custom trails, and save bookmarks.</p>
+                </div>
+            </div>
+
+            <div class="content-card">
+                <div class="detail-actions-row" style="margin-bottom: .8rem;">
+                    <button type="button"
+                            class="@(_isRegisterMode ? "btn-secondary-mobile" : "btn-primary-mobile")"
+                            style="flex: 1;"
+                            @onclick="() => SwitchMode(false)">
+                        Sign In
+                    </button>
+                    <button type="button"
+                            class="@(_isRegisterMode ? "btn-primary-mobile" : "btn-secondary-mobile")"
+                            style="flex: 1;"
+                            @onclick="() => SwitchMode(true)">
+                        Create Account
+                    </button>
+                </div>
+
+                @if (_isRegisterMode)
+                {
+                    <div class="form-group-mobile">
+                        <label for="gate-name-input">Display Name</label>
+                        <input id="gate-name-input" class="form-input-mobile" @bind="_displayName" placeholder="e.g. Jordan Hiker" autocomplete="name" />
+                    </div>
+                }
+
+                <div class="form-group-mobile">
+                    <label for="gate-email-input">Email</label>
+                    <input id="gate-email-input" type="email" class="form-input-mobile" @bind="_email" placeholder="you@example.com" autocomplete="email" />
+                </div>
+
+                <div class="form-group-mobile">
+                    <label for="gate-password-input">Password</label>
+                    <input id="gate-password-input" type="password" class="form-input-mobile" @bind="_password" placeholder="Minimum 8 characters" autocomplete="@(_isRegisterMode ? "new-password" : "current-password")" />
+                </div>
+
+                @if (_isRegisterMode)
+                {
+                    <p class="muted-text" style="font-size: .8rem; margin-bottom: .65rem;">
+                        New mobile accounts are created with the standard <strong>TrailUser</strong> role.
+                    </p>
+                }
+
+                <button type="button" class="btn-primary-mobile" style="width: 100%;" disabled="@_busy" @onclick="SubmitAuthAsync">
+                    @(_busy
+                        ? (_isRegisterMode ? "Creating Account…" : "Signing In…")
+                        : (_isRegisterMode ? "Create TrailUser Account" : "Sign In"))
+                </button>
+
+                <button type="button" class="btn-secondary-mobile" style="width: 100%; margin-top: .5rem;" disabled="@_busy" @onclick="LoginDemoAsync">
+                    Use Demo TrailUser (explorer@trailtrkr.local)
+                </button>
+
+                @if (!string.IsNullOrWhiteSpace(_error))
+                {
+                    <p class="capture-error" style="margin-top: .65rem; border-radius: 8px;" role="alert">@_error</p>
+                }
+            </div>
+
+            <div class="content-card">
+                <h3 style="margin-top: 0;">Explore Without an Account</h3>
+                <p class="muted-text" style="margin-bottom: .7rem;">
+                    Guest access gives <strong>read-only access</strong> to nearby available trails and the interactive map. Recording, creating trails, and saving require signing in.
+                </p>
+                <button type="button" class="btn-secondary-mobile" style="width: 100%;" disabled="@_busy" @onclick="ContinueAsGuest">
+                    Continue as Guest
+                </button>
+            </div>
+
+            <div class="content-card">
+                <div class="section-header-row" style="margin-bottom: .35rem;">
+                    <h3 style="margin: 0;">API Server Connection</h3>
+                    <button type="button" class="btn-link-inline" @onclick="() => _showApiConfig = !_showApiConfig">
+                        @(_showApiConfig ? "Hide" : "Configure")
+                    </button>
+                </div>
+                <p class="muted-text" style="font-size: .82rem; margin: 0;">
+                    Server: <code>@ApiSettings.CurrentBaseUrl</code>
+                </p>
+
+                @if (_showApiConfig)
+                {
+                    <div class="form-group-mobile" style="margin-top: .7rem;">
+                        <label for="gate-api-url">TrailTrkr.Api Base URL</label>
+                        <input id="gate-api-url" class="form-input-mobile" @bind="_apiBaseUrl" @bind:event="oninput" placeholder="http://192.168.1.X:5024" />
+                    </div>
+                    <button type="button" class="btn-secondary-mobile" style="width: 100%;" disabled="@_testingApi" @onclick="TestApiAsync">
+                        @(_testingApi ? "Testing Connection…" : "Save & Test Connection")
+                    </button>
+                    @if (!string.IsNullOrWhiteSpace(_apiStatus))
+                    {
+                        <p class="@(_apiOk ? "trail-map-notice" : "capture-error")" style="margin-top: .55rem; border-radius: 8px;" role="status">@_apiStatus</p>
+                    }
+                }
+            </div>
+        </section>
+    </main>
+</div>
+
+@code {
+    private bool _isRegisterMode;
+    private string _displayName = string.Empty;
+    private string _email = string.Empty;
+    private string _password = string.Empty;
+    private string? _error;
+    private bool _busy;
+
+    private bool _showApiConfig;
+    private string _apiBaseUrl = string.Empty;
+    private string? _apiStatus;
+    private bool _apiOk;
+    private bool _testingApi;
+
+    protected override void OnInitialized()
+    {
+        _apiBaseUrl = ApiSettings.CurrentBaseUrl;
+    }
+
+    private void SwitchMode(bool registerMode)
+    {
+        _isRegisterMode = registerMode;
+        _error = null;
+    }
+
+    private async Task SubmitAuthAsync()
+    {
+        if (_busy) return;
+        _busy = true;
+        _error = null;
+        try
+        {
+            var (ok, err) = _isRegisterMode
+                ? await AuthService.RegisterTrailUserAsync(_email, _displayName, _password)
+                : await AuthService.LoginAsync(_email, _password);
+
+            if (ok)
+            {
+                _password = string.Empty;
+                Navigation.NavigateTo("/");
+            }
+            else
+            {
+                _error = err ?? "Authentication failed.";
+            }
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private async Task LoginDemoAsync()
+    {
+        if (_busy) return;
+        _busy = true;
+        _error = null;
+        try
+        {
+            var (ok, err) = await AuthService.LoginDemoTrailUserAsync();
+            if (ok)
+                Navigation.NavigateTo("/");
+            else
+                _error = err ?? "Could not sign in with demo account.";
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private void ContinueAsGuest()
+    {
+        AuthService.EnterGuestMode();
+        Navigation.NavigateTo("/");
+    }
+
+    private async Task TestApiAsync()
+    {
+        _testingApi = true;
+        _apiStatus = null;
+        try
+        {
+            var (ok, msg) = await ApiSettings.SaveAndTestAsync(_apiBaseUrl);
+            _apiOk = ok;
+            _apiStatus = msg;
+        }
+        catch (Exception ex)
+        {
+            _apiOk = false;
+            _apiStatus = ex.Message;
+        }
+        finally
+        {
+            _testingApi = false;
+        }
+    }
+}

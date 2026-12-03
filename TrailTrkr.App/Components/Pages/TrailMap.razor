@@ -1,0 +1,93 @@
+@page "/map"
+@layout MapLayout
+@implements IAsyncDisposable
+@using TrailTrkr.App.Controllers
+@inject CustomTrailsController CustomTrails
+@inject ITrailService Catalog
+@inject IAuthService AuthService
+@inject ILocationService LocationService
+@inject NavigationManager Navigation
+@inject IJSRuntime JS
+
+<PageTitle>Trail Map • TrailTrkr</PageTitle>
+
+<section class="trail-map-screen" aria-label="Trail map">
+    <header class="trail-map-toolbar">
+        <h1>Trail map</h1>
+        <div class="trail-map-toolbar-actions">
+            <button type="button" class="btn-icon-action" disabled="@(!_ready)" @onclick="LocateMeAsync" title="Center on my location">
+                My location
+            </button>
+            @if (AuthService.IsAuthenticated)
+            {
+                @if (_drawing)
+                {
+                    <button type="button" class="btn-icon-action" disabled="@_saving" @onclick="CancelDrawingAsync">Cancel</button>
+                }
+                else
+                {
+                    <button type="button" class="btn-primary-mobile" disabled="@(!_ready)" @onclick="BeginDrawingAsync">
+                        <span aria-hidden="true">＋</span> Draw trail
+                    </button>
+                }
+            }
+            else
+            {
+                <button type="button" class="btn-primary-mobile" @onclick="OpenSignIn">
+                    Sign In
+                </button>
+            }
+        </div>
+    </header>
+
+    <div class="trail-map-stage">
+        <div class="trail-map-canvas" @ref="_canvas" aria-label="Topographic map"></div>
+        @if (!_ready)
+        {
+            <div class="trail-map-state" role="status">
+                @if (_mapError is null)
+                {
+                    <span>Loading terrain map…</span>
+                }
+                else
+                {
+                    <strong>Map unavailable</strong>
+                    <p>@_mapError</p>
+                    <button type="button" class="btn-icon-action" @onclick="LoadMapAsync">Retry map</button>
+                }
+            </div>
+        }
+    </div>
+
+    @if (_drawing)
+    {
+        <section class="trail-map-editor" aria-label="Draw a custom trail">
+            <div class="trail-map-progress">
+                <span>Tap the map to add points.</span>
+                <span aria-live="polite">@_points.Count pts · @FormatDistance(TrailLineString.MeasureMiles(_points))</span>
+            </div>
+            <label for="trail-name">Trail name</label>
+            <input id="trail-name" class="form-input-mobile" maxlength="@CustomTrailsController.MaxNameLength"
+                   @bind="_name" @bind:event="oninput" disabled="@_saving" autocomplete="off" />
+            <label class="flag-check trail-map-share-check">
+                <input type="checkbox" @bind="_shareTrail" disabled="@_saving" />
+                <span>Share route with other hikers (Community Custom badge)</span>
+            </label>
+            <div class="trail-map-actions">
+                <button type="button" class="btn-icon-action" disabled="@(_saving || _points.Count == 0)" @onclick="UndoAsync">Undo point</button>
+                <button type="button" class="btn-primary-mobile" disabled="@(_saving || _points.Count < 2 || string.IsNullOrWhiteSpace(_name))"
+                        @onclick="SaveAsync">@(_saving ? "Saving…" : "Save trail")</button>
+            </div>
+        </section>
+    }
+    @if (_notice is not null)
+    {
+        <div class="trail-map-notice trail-map-notice-row" role="status">
+            <span>@_notice</span>
+            @if (_lastSavedCustomId is Guid savedId)
+            {
+                <a class="btn-link-inline" href="@($"custom-trail/{savedId}")">Edit details &amp; tags →</a>
+            }
+        </div>
+    }
+</section>

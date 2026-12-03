@@ -1,6 +1,7 @@
 @inherits LayoutComponentBase
 @implements IDisposable
 @inject ITrailService TrailService
+@inject IAuthService AuthService
 @inject NavigationManager Navigation
 
 <div class="mobile-shell">
@@ -17,18 +18,24 @@
             </div>
         </div>
 
-        @if (TrailService.IsRecording && TrailService.ActiveHike is not null)
+        @if (!AuthService.IsAuthenticated)
         {
-            <button type="button" class="live-hike-pill" @onclick='() => Navigation.NavigateTo("/record")'>
+            <button type="button" class="topbar-hike-btn" @onclick="OpenSignIn">
+                Guest · Sign In
+            </button>
+        }
+        else if (TrailService.IsRecording && TrailService.ActiveHike is not null)
+        {
+            <button type="button" class="live-hike-pill" @onclick='() => Navigation.NavigateTo("/hike")'>
                 <span class="pulse-dot @(TrailService.IsPaused ? "paused" : "")"></span>
                 <span>@(TrailService.IsPaused ? "PAUSED" : TrailService.ActiveHike.ElapsedTime.ToString(@"mm\:ss"))</span>
             </button>
         }
         else
         {
-            <span class="gps-badge" title="GPS Ready">
-                <span class="gps-dot"></span> GPS Ready
-            </span>
+            <button type="button" class="topbar-hike-btn" @onclick='() => Navigation.NavigateTo("/hike")' title="Open Hike Tracker & Turn-by-Turn">
+                <span class="gps-dot"></span> Hike
+            </button>
         }
     </header>
 
@@ -40,9 +47,17 @@
 </div>
 
 @code {
-    protected override void OnInitialized()
+    protected override async Task OnInitializedAsync()
     {
         TrailService.OnStateChanged += HandleStateChanged;
+        AuthService.OnAuthStateChanged += HandleStateChanged;
+        await AuthService.InitializeAsync();
+    }
+
+    private void OpenSignIn()
+    {
+        Navigation.NavigateTo("/");
+        AuthService.ExitGuestMode();
     }
 
     private void HandleStateChanged()
@@ -53,5 +68,6 @@
     public void Dispose()
     {
         TrailService.OnStateChanged -= HandleStateChanged;
+        AuthService.OnAuthStateChanged -= HandleStateChanged;
     }
 }

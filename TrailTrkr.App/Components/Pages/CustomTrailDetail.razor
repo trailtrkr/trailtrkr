@@ -1,0 +1,397 @@
+@page "/custom-trail/{Id:guid}"
+@using TrailTrkr.App.Controllers
+@using TrailTrkr.App.DTOs
+@inject CustomTrailsController CustomTrails
+@inject ITrailService TrailService
+@inject IAuthService AuthService
+@inject NavigationManager Navigation
+
+<PageTitle>@(_trail?.Properties.Name ?? "Custom Trail") • TrailTrkr</PageTitle>
+
+@if (!_loaded)
+{
+    <section class="mobile-screen">
+        <div class="empty-state-card">
+            <p class="muted-text">Loading custom trail…</p>
+        </div>
+    </section>
+}
+else if (_trail is null)
+{
+    <section class="mobile-screen">
+        <div class="empty-state-card">
+            <h3>Custom Trail Not Found</h3>
+            <p>This custom route may have been deleted.</p>
+            <button type="button" class="btn-primary-mobile" @onclick='() => Navigation.NavigateTo("/")'>
+                Back to Explore
+            </button>
+        </div>
+    </section>
+}
+else
+{
+    <section class="mobile-screen">
+        <div class="detail-nav-row">
+            <button type="button" class="btn-icon-back" @onclick='() => Navigation.NavigateTo("/")'>
+                ← Back
+            </button>
+            @if (AuthService.IsAuthenticated)
+            {
+                <button type="button" class="btn-icon-action" @onclick="ToggleEditMode">
+                    @(_editing ? "Cancel Edit" : "✎ Edit Trail & Tags")
+                </button>
+            }
+        </div>
+
+        <!-- Hero Card -->
+        <div class="detail-hero-card">
+            <div class="trail-badge-row">
+                <span class="badge-custom @(_trail.Properties.IsShared ? "shared" : "personal")">
+                    @(_trail.Properties.IsShared ? "🌐 Shared Custom Trail" : "🔒 Personal Custom Route")
+                </span>
+                @if (_trail.Properties.Difficulty is { } diff)
+                {
+                    <span class="badge-difficulty difficulty-@diff.ToString().ToLowerInvariant()">@diff</span>
+                }
+                else
+                {
+                    <span class="badge-info-na">Difficulty: Info not available</span>
+                }
+            </div>
+
+            <h1 class="detail-title">@_trail.Properties.Name</h1>
+            <p class="detail-region">
+                @(!string.IsNullOrWhiteSpace(_trail.Properties.ParkOrRegion)
+                    ? _trail.Properties.ParkOrRegion
+                    : "Region / Park: Info not available")
+            </p>
+
+            <div class="detail-stats-grid">
+                <div class="stat-tile">
+                    <span class="stat-tile-label">Distance</span>
+                    <span class="stat-tile-value">@FormatDistance(_trail.Properties.LengthMiles)</span>
+                </div>
+                <div class="stat-tile">
+                    <span class="stat-tile-label">Elev. Gain</span>
+                    <span class="stat-tile-value">
+                        @(_trail.Properties.ElevationGainFeet is int elev
+                            ? $"+{elev} ft"
+                            : "Info not available")
+                    </span>
+                </div>
+                <div class="stat-tile">
+                    <span class="stat-tile-label">Est. Time</span>
+                    <span class="stat-tile-value">
+                        @(_trail.Properties.EstimatedDurationMinutes is int mins
+                            ? FormatMinutes(mins)
+                            : "Info not available")
+                    </span>
+                </div>
+                <div class="stat-tile">
+                    <span class="stat-tile-label">Safety Score</span>
+                    <span class="stat-tile-value">Info not available</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- Quick Actions -->
+        @if (AuthService.IsAuthenticated)
+        {
+            <div class="detail-actions-row">
+                <button type="button" class="btn-primary-mobile" @onclick='() => Navigation.NavigateTo($"/hike?custom={_trail.Id}")'>
+                    🥾 Start Hike
+                </button>
+                <button type="button" class="btn-secondary-mobile" @onclick='() => Navigation.NavigateTo($"/record?custom={_trail.Id}")'>
+                    📸 Snap Report
+                </button>
+            </div>
+        }
+        else
+        {
+            <div class="content-card">
+                <p class="muted-text" style="margin-top: 0; margin-bottom: .55rem;">
+                    Guest mode is read-only. Sign in as a <strong>TrailUser</strong> to hike, edit, or report on this trail.
+                </p>
+                <button type="button" class="btn-primary-mobile" style="width: 100%;" @onclick="OpenSignIn">
+                    Sign In / Create TrailUser Account
+                </button>
+            </div>
+        }
+
+        <a class="trailhead-link" href="@($"map?custom={_trail.Id}")">
+            <span>
+                <strong>View custom route on map</strong>
+                <small>@_trail.Geometry.Coordinates.Length waypoints · Created @_trail.Properties.CreatedAt.ToLocalTime().ToString("MMM d, yyyy")</small>
+            </span>
+            <span aria-hidden="true">→</span>
+        </a>
+
+        @if (_editing)
+        {
+            <!-- Edit Custom Trail Metadata & Tags -->
+            <div class="content-card">
+                <h3>Edit Custom Trail Details</h3>
+
+                <div class="form-group-mobile">
+                    <label for="ct-name">Trail Name</label>
+                    <input id="ct-name" class="form-input-mobile" maxlength="@CustomTrailsController.MaxNameLength" @bind="_editName" />
+                </div>
+
+                <div class="form-group-mobile">
+                    <label for="ct-region">Park or Region (optional)</label>
+                    <input id="ct-region" class="form-input-mobile" placeholder="e.g., West Lafayette, IN" @bind="_editRegion" />
+                </div>
+
+                <div class="capture-two-col">
+                    <div class="form-group-mobile">
+                        <label for="ct-diff">Difficulty</label>
+                        <select id="ct-diff" class="form-input-mobile" @bind="_editDifficultyString">
+                            <option value="">Info not available</option>
+                            @foreach (var d in Enum.GetValues<TrailDifficulty>())
+                            {
+                                <option value="@d.ToString()">@d</option>
+                            }
+                        </select>
+                    </div>
+                    <div class="form-group-mobile">
+                        <label for="ct-elev">Elev. Gain (ft)</label>
+                        <input id="ct-elev" type="number" min="0" class="form-input-mobile" placeholder="Optional" @bind="_editElevation" />
+                    </div>
+                </div>
+
+                <div class="form-group-mobile">
+                    <label for="ct-dur">Est. Duration (minutes)</label>
+                    <input id="ct-dur" type="number" min="1" class="form-input-mobile" placeholder="Optional" @bind="_editDuration" />
+                </div>
+
+                <div class="form-group-mobile">
+                    <label for="ct-desc">Trail Description</label>
+                    <textarea id="ct-desc" rows="3" class="form-input-mobile" placeholder="Describe terrain, landmarks, parking..." @bind="_editDescription"></textarea>
+                </div>
+
+                <div class="form-group-mobile">
+                    <label>Tags</label>
+                    <div class="capture-tag-input-row">
+                        <input class="form-input-mobile" placeholder="Add a tag (e.g., Loop, Shade)..." @bind="_newTag" />
+                        <button type="button" class="btn-icon-action" @onclick="AddTag">Add</button>
+                    </div>
+                    <div class="species-chip-list" style="margin-top: .45rem;">
+                        @foreach (var suggested in SuggestedTags)
+                        {
+                            if (!_editTags.Contains(suggested, StringComparer.OrdinalIgnoreCase))
+                            {
+                                <button type="button" class="species-chip" @onclick="() => AddSuggestedTag(suggested)">
+                                    + @suggested
+                                </button>
+                            }
+                        }
+                    </div>
+                    @if (_editTags.Count > 0)
+                    {
+                        <div class="trail-tags-row">
+                            @foreach (var tag in _editTags)
+                            {
+                                <span class="trail-tag trail-tag-removable">
+                                    @tag
+                                    <button type="button" @onclick="() => RemoveTag(tag)" aria-label="Remove @tag">✕</button>
+                                </span>
+                            }
+                        </div>
+                    }
+                </div>
+
+                <label class="flag-check" style="margin-bottom: .75rem;">
+                    <input type="checkbox" @bind="_editIsShared" />
+                    <span>Share this route with other TrailTrkr hikers</span>
+                </label>
+
+                @if (!string.IsNullOrWhiteSpace(_saveError))
+                {
+                    <p class="capture-error" role="alert">@_saveError</p>
+                }
+
+                <div class="recorder-controls-row">
+                    <button type="button" class="btn-primary-mobile" disabled="@_saving" @onclick="SaveChangesAsync">
+                        @(_saving ? "Saving…" : "Save Changes")
+                    </button>
+                    <button type="button" class="btn-danger-mobile" disabled="@_saving" @onclick="DeleteTrailAsync">
+                        Delete Trail
+                    </button>
+                </div>
+            </div>
+        }
+        else
+        {
+            <!-- Overview & Info Not Available Indicators -->
+            <div class="content-card">
+                <div class="section-header-inline">
+                    <h3>Route Overview</h3>
+                    <span class="badge-info-na">Custom User Route</span>
+                </div>
+                <p class="trail-description">
+                    @(!string.IsNullOrWhiteSpace(_trail.Properties.Description)
+                        ? _trail.Properties.Description
+                        : "Description: Info not available — tap Edit Trail & Tags to add route details.")
+                </p>
+
+                @if (_trail.Properties.Tags is { Length: > 0 } tags)
+                {
+                    <div class="trail-tags-row">
+                        @foreach (var tag in tags)
+                        {
+                            <span class="trail-tag">@tag</span>
+                        }
+                    </div>
+                }
+                else
+                {
+                    <div class="trail-tags-row">
+                        <span class="badge-info-na">Tags: Info not available</span>
+                    </div>
+                }
+            </div>
+        }
+
+        @if (!string.IsNullOrWhiteSpace(_saveNotice))
+        {
+            <div class="alert-success-mobile">@_saveNotice</div>
+        }
+
+        <!-- Field Reports Feed on Custom Trail (Problems First) -->
+        <TrailFeedPanel TrailDatabaseId="_trail.Id"
+                        CaptureUrl="@($"record?custom={_trail.Id}")" />
+    </section>
+}
+
+@code {
+    [Parameter]
+    public Guid Id { get; set; }
+
+    private static readonly string[] SuggestedTags = ["Loop", "Out & Back", "Scenic", "Forest", "Dog Friendly", "Gravel", "Paved", "Wetlands"];
+
+    private CustomTrail? _trail;
+    private bool _loaded;
+    private bool _editing;
+    private bool _saving;
+    private string? _saveError;
+    private string? _saveNotice;
+
+    private string _editName = string.Empty;
+    private string _editRegion = string.Empty;
+    private string _editDescription = string.Empty;
+    private string _editDifficultyString = string.Empty;
+    private int? _editElevation;
+    private int? _editDuration;
+    private bool _editIsShared;
+    private List<string> _editTags = [];
+    private string _newTag = string.Empty;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        try
+        {
+            _trail = await CustomTrails.GetByIdAsync(Id);
+        }
+        catch
+        {
+            _trail = null;
+        }
+        _loaded = true;
+        PopulateEditFields();
+    }
+
+    private void ToggleEditMode()
+    {
+        if (!AuthService.IsAuthenticated) return;
+        _editing = !_editing;
+        _saveError = null;
+        _saveNotice = null;
+        if (_editing) PopulateEditFields();
+    }
+
+    private void OpenSignIn()
+    {
+        Navigation.NavigateTo("/");
+        AuthService.ExitGuestMode();
+    }
+
+    private void PopulateEditFields()
+    {
+        if (_trail is null) return;
+        _editName = _trail.Properties.Name;
+        _editRegion = _trail.Properties.ParkOrRegion ?? string.Empty;
+        _editDescription = _trail.Properties.Description ?? string.Empty;
+        _editDifficultyString = _trail.Properties.Difficulty?.ToString() ?? string.Empty;
+        _editElevation = _trail.Properties.ElevationGainFeet;
+        _editDuration = _trail.Properties.EstimatedDurationMinutes;
+        _editIsShared = _trail.Properties.IsShared;
+        _editTags = [.. (_trail.Properties.Tags ?? [])];
+    }
+
+    private void AddTag()
+    {
+        var trimmed = _newTag.Trim();
+        if (!string.IsNullOrWhiteSpace(trimmed) && !_editTags.Contains(trimmed, StringComparer.OrdinalIgnoreCase))
+            _editTags.Add(trimmed);
+        _newTag = string.Empty;
+    }
+
+    private void AddSuggestedTag(string tag)
+    {
+        if (!_editTags.Contains(tag, StringComparer.OrdinalIgnoreCase))
+            _editTags.Add(tag);
+    }
+
+    private void RemoveTag(string tag) => _editTags.Remove(tag);
+
+    private async Task SaveChangesAsync()
+    {
+        if (!AuthService.IsAuthenticated || _trail is null || _saving) return;
+        _saving = true;
+        _saveError = null;
+        _saveNotice = null;
+
+        try
+        {
+            TrailDifficulty? diff = Enum.TryParse<TrailDifficulty>(_editDifficultyString, out var parsed)
+                ? parsed
+                : null;
+
+            _trail = await CustomTrails.UpdateAsync(new UpdateCustomTrailDto(
+                Id: _trail.Id,
+                Name: _editName,
+                IsShared: _editIsShared,
+                Description: _editDescription,
+                ParkOrRegion: _editRegion,
+                Difficulty: diff,
+                ElevationGainFeet: _editElevation,
+                EstimatedDurationMinutes: _editDuration,
+                Tags: _editTags.ToArray()));
+
+            _editing = false;
+            _saveNotice = "Custom trail details updated.";
+        }
+        catch (Exception ex)
+        {
+            _saveError = ex.Message;
+        }
+        finally
+        {
+            _saving = false;
+        }
+    }
+
+    private async Task DeleteTrailAsync()
+    {
+        if (!AuthService.IsAuthenticated || _trail is null || _saving) return;
+        await CustomTrails.DeleteAsync(_trail.Id);
+        Navigation.NavigateTo("/");
+    }
+
+    private string FormatDistance(double miles) => TrailService.UseMetricUnits
+        ? $"{miles * 1.609344:0.00} km" : $"{miles:0.00} mi";
+
+    private static string FormatMinutes(int mins) => mins >= 60
+        ? $"{mins / 60}h {mins % 60}m"
+        : $"{mins}m";
+}

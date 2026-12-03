@@ -34,6 +34,14 @@
         - Apple development is tricker to setup than Android, I can assist anytime. 
     - Note: Once the app is installed, and you're done debugging, you can unplug your phone and still use the app on your phone. 
 
+## Mobile trail map
+
+Set `publicAccessToken` in `TrailTrkr.App/wwwroot/mapbox-config.js` to your Mapbox public token (`pk.…`), then rebuild **TrailTrkr.App**. Mapbox GL JS and the Outdoors basemap load over the internet. A token with URL restrictions must allow requests from the app’s WebView.
+
+Open **Map → Draw trail**, tap two or more waypoints, enter a name, and choose **Save trail**. Segments connect the points you tap. Use **Undo point** to correct a segment. **Saved → Custom trails** reopens the route and fits the map to its extent. A catalog trail’s detail page opens the map at its trailhead.
+
+The mobile app writes `custom-trails.geojson` under MAUI’s `FileSystem.Current.AppDataDirectory`. It is a GeoJSON FeatureCollection with one LineString per trail, ordered WGS84 `[longitude, latitude]` positions, a stable ID, name, creation time in UTC, and length in miles. The first position is the trailhead. Saved names and distances remain available offline. The page calls an in-process `CustomTrailsController` through dependency injection, and `ICustomTrailStore` is the persistence boundary for a future database implementation.
+
 ## Proposed Branching Strategy, modify as needed
 - Keep main clean
 	- Only merge via PR Features & Bugfixes into main

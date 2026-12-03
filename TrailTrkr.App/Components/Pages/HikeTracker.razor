@@ -1,0 +1,346 @@
+@page "/hike"
+@implements IAsyncDisposable
+@using TrailTrkr.App.Controllers
+@inject ITrailService TrailService
+@inject IAuthService AuthService
+@inject ILocationService LocationService
+@inject CustomTrailsController CustomTrails
+@inject NavigationManager Navigation
+@inject IJSRuntime JS
+
+<PageTitle>Hike Tracker • TrailTrkr</PageTitle>
+
+@if (!AuthService.IsAuthenticated)
+{
+    <AuthRequiredCard Message="Please sign in with a TrailUser account to record hikes or create custom trail routes." />
+}
+else
+{
+<section class="mobile-screen">
+    <div class="screen-header-split">
+        <div class="screen-header">
+            <h1>Hike Tracker</h1>
+            <p>Live GPS location, route map, and turn-by-turn trail guidance.</p>
+        </div>
+        <button type="button" class="btn-icon-action" @onclick="OpenFieldCapture">
+            📸 Report
+        </button>
+    </div>
+
+    <!-- Trail Selection (when idle) -->
+    @if (!TrailService.IsRecording)
+    {
+        <div class="content-card">
+            <div class="form-group-mobile" style="margin-bottom: 0;">
+                <label for="trail-select">Select Trail (or Free Hike)</label>
+                <select id="trail-select" class="form-input-mobile" value="@_selectedTrailKey" @onchange="OnTrailSelectionChangedAsync">
+                    <option value="">Free GPS Hike (No preset trail)</option>
+                    @if (_customTrails.Count > 0)
+                    {
+                        <optgroup label="Custom Trails">
+                            @foreach (var custom in _customTrails)
+                            {
+                                <option value="@($"custom:{custom.Id}")">@custom.Properties.Name (@FormatDistance(custom.Properties.LengthMiles))</option>
+                            }
+                        </optgroup>
+                    }
+                    <optgroup label="Catalog Trails">
+                        @foreach (var trail in _allTrails)
+                        {
+                            <option value="@($"catalog:{trail.Id}")">@trail.Name (@FormatDistance(trail.DistanceMiles))</option>
+                        }
+                    </optgroup>
+                </select>
+            </div>
+        </div>
+    }
+    else if (TrailService.ActiveHike is not null)
+    {
+        <div class="active-trail-banner">
+            <span class="active-trail-label">ACTIVE ROUTE</span>
+            <strong class="active-trail-name">@TrailService.ActiveHike.TrailName</strong>
+        </div>
+    }
+
+    <!-- Turn-by-Turn Navigation HUD -->
+    @if (_steps.Count > 0)
+    {
+        <div class="tbt-card @(_progress?.IsOffRoute == true ? "tbt-offroute" : _progress?.IsArrived == true ? "tbt-arrived" : "")">
+            @if (_progress is not null)
+            {
+                <div class="tbt-main-row">
+                    <div class="tbt-icon-box" aria-hidden="true">
+                        @if (_progress.IsOffRoute)
+                        {
+                            <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+                                <path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/>
+                                <line x1="12" y1="9" x2="12" y2="13"/>
+                                <line x1="12" y1="17" x2="12.01" y2="17"/>
+                            </svg>
+                        }
+                        else
+                        {
+                            @switch (_progress.CurrentStep.Direction)
+                            {
+                                case TurnDirection.Left:
+                                case TurnDirection.SharpLeft:
+                                case TurnDirection.SlightLeft:
+                                    <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                                        <path d="M9 14 4 9l5-5"/>
+                                        <path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5v5.5"/>
+                                    </svg>
+                                    break;
+                                case TurnDirection.Right:
+                                case TurnDirection.SharpRight:
+                                case TurnDirection.SlightRight:
+                                    <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                                        <path d="m15 14 5-5-5-5"/>
+                                        <path d="M20 9H9.5A5.5 5.5 0 0 0 4 14.5V20"/>
+                                    </svg>
+                                    break;
+                                case TurnDirection.UTurn:
+                                    <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                                        <path d="M9 14 4 9l5-5"/>
+                                        <path d="M4 9h10a5 5 0 0 1 0 10H11"/>
+                                    </svg>
+                                    break;
+                                case TurnDirection.Arrive:
+                                    <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                                        <path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/>
+                                        <line x1="4" y1="22" x2="4" y2="15"/>
+                                    </svg>
+                                    break;
+                                default:
+                                    <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                                        <path d="m12 19 0-14"/>
+                                        <path d="m5 12 7-7 7 7"/>
+                                    </svg>
+                                    break;
+                            }
+                        }
+                    </div>
+                    <div class="tbt-text-col">
+                        <div class="tbt-distance-row">
+                            <span class="tbt-distance">
+                                @(_progress.IsArrived ? "Arrived" : $"In {TrailNavigator.FormatShortDistance(_progress.DistanceToNextTurnMeters, TrailService.UseMetricUnits)}")
+                            </span>
+                            <span class="tbt-remaining">
+                                @TrailNavigator.FormatShortDistance(_progress.RemainingDistanceMeters, TrailService.UseMetricUnits) left
+                            </span>
+                        </div>
+                        <div class="tbt-instruction">
+                            @(_progress.IsOffRoute ? _progress.OffRouteGuidance : _progress.CurrentStep.Instruction)
+                        </div>
+                        @if (_progress.IsOffRoute)
+                        {
+                            <div class="tbt-next-preview">Next on trail: @_progress.CurrentStep.Instruction</div>
+                        }
+                        else if (_progress.NextStep is not null && !_progress.IsArrived)
+                        {
+                            <div class="tbt-next-preview">
+                                Then: @_progress.NextStep.Instruction
+                                (@TrailNavigator.FormatShortDistance(_progress.NextStep.DistanceFromPreviousMeters, TrailService.UseMetricUnits))
+                            </div>
+                        }
+                    </div>
+                </div>
+            }
+            else
+            {
+                <div class="tbt-main-row">
+                    <div class="tbt-text-col">
+                        <div class="tbt-distance-row">
+                            <span class="tbt-distance">Route ready · @_steps.Count turns</span>
+                            <span class="tbt-remaining">@TrailNavigator.FormatShortDistance(_steps[^1].CumulativeDistanceMeters, TrailService.UseMetricUnits) total</span>
+                        </div>
+                        <div class="tbt-instruction">@_steps[0].Instruction</div>
+                        <div class="tbt-next-preview">Enable GPS or start recording to track live turn-by-turn progress.</div>
+                    </div>
+                </div>
+            }
+
+            <div class="tbt-footer-row">
+                <button type="button" class="btn-link-inline" @onclick="() => _showAllSteps = !_showAllSteps">
+                    @(_showAllSteps ? "Hide turns ▲" : $"All turns ({_steps.Count}) ▼")
+                </button>
+                @if (TrailService.IsRecording)
+                {
+                    <div class="tbt-sim-actions">
+                        <button type="button" class="btn-link-inline" @onclick="ToggleWalkSimulation">
+                            @(_simulatingWalk ? "Stop simulated walk" : "Simulate walk")
+                        </button>
+                    </div>
+                }
+            </div>
+
+            @if (_showAllSteps)
+            {
+                <ol class="tbt-step-list">
+                    @foreach (var step in _steps)
+                    {
+                        var isCurrent = _progress?.CurrentStepIndex == step.Index;
+                        var isDone = _progress is not null && step.Index < _progress.CurrentStepIndex;
+                        <li class="tbt-step-item @(isCurrent ? "current" : "") @(isDone ? "done" : "")">
+                            <span class="tbt-step-title">@step.Instruction</span>
+                            <span class="tbt-step-dist">
+                                @(step.DistanceFromPreviousMeters > 0
+                                    ? TrailNavigator.FormatShortDistance(step.DistanceFromPreviousMeters, TrailService.UseMetricUnits)
+                                    : "Start")
+                            </span>
+                        </li>
+                    }
+                </ol>
+            }
+        </div>
+    }
+
+    <!-- Live Map Viewport -->
+    <div class="recorder-map-frame">
+        <div class="recorder-mini-map-stage">
+            <div class="trail-map-canvas" @ref="_mapCanvas" aria-label="Live recording map"></div>
+            @if (!_mapReady)
+            {
+                <div class="trail-map-state" role="status">
+                    @if (_mapError is null)
+                    {
+                        <span>Loading live map…</span>
+                    }
+                    else
+                    {
+                        <p>@_mapError</p>
+                        <button type="button" class="btn-icon-action" @onclick="LoadMiniMapAsync">Retry map</button>
+                    }
+                </div>
+            }
+            else
+            {
+                <button type="button" class="recorder-recenter-btn" @onclick="RecenterOnUserAsync" title="Center on current location">
+                    📍 My location
+                </button>
+            }
+        </div>
+    </div>
+
+    <!-- Live GPS Telemetry Card -->
+    <div class="recorder-map-card @(TrailService.IsRecording && !TrailService.IsPaused ? "recording-active" : "")">
+        <div class="recorder-status-bar">
+            <span class="status-indicator">
+                <span class="pulse-dot @(!TrailService.IsRecording ? "idle" : TrailService.IsPaused ? "paused" : "")"></span>
+                @(!TrailService.IsRecording
+                    ? (LocationService.Status == LocationTrackingStatus.Tracking ? "GPS Locked" : "GPS Standby")
+                    : TrailService.IsPaused ? "Recording Paused" : (_simulatingWalk ? "Simulated Walk" : "Recording GPS Track"))
+            </span>
+            @if (ActiveDisplayPosition is { } pos)
+            {
+                <span class="coords-pill">@FormatCoords(pos.Latitude, pos.Longitude)</span>
+            }
+            else
+            {
+                <button type="button" class="coords-pill coords-pill-btn" @onclick="RequestLocationAsync">
+                    @(LocationService.Status == LocationTrackingStatus.PermissionDenied ? "Allow GPS" : "Locate GPS")
+                </button>
+            }
+        </div>
+
+        <div class="recorder-timer-display">
+            @(TrailService.ActiveHike?.ElapsedTime.ToString(@"hh\:mm\:ss") ?? "00:00:00")
+        </div>
+        <div class="recorder-timer-caption">Elapsed Duration</div>
+    </div>
+
+    @if (!string.IsNullOrWhiteSpace(LocationService.StatusMessage))
+    {
+        <div class="trail-map-notice trail-map-notice-row" role="status">
+            <span>@LocationService.StatusMessage</span>
+            @if (LocationService.Status == LocationTrackingStatus.PermissionDenied)
+            {
+                <button type="button" class="btn-icon-action" @onclick="() => LocationService.OpenAppSettings()">
+                    Open Settings
+                </button>
+            }
+        </div>
+    }
+
+    <!-- Live Telemetry 3-Column Metrics -->
+    <div class="telemetry-grid">
+        <div class="telemetry-card">
+            <span class="telemetry-label">Distance</span>
+            <span class="telemetry-value">@FormatMetricDistance(TrailService.ActiveHike?.DistanceMiles ?? 0.0)</span>
+            <span class="telemetry-unit">@(TrailService.UseMetricUnits ? "km" : "miles")</span>
+        </div>
+        <div class="telemetry-card">
+            <span class="telemetry-label">Elev. Gain</span>
+            <span class="telemetry-value">+@FormatElevation(TrailService.ActiveHike?.ElevationGainFeet ?? 0)</span>
+            <span class="telemetry-unit">@(TrailService.UseMetricUnits ? "meters" : "feet")</span>
+        </div>
+        <div class="telemetry-card">
+            <span class="telemetry-label">Avg Pace</span>
+            <span class="telemetry-value">@(TrailService.ActiveHike?.FormattedPace ?? "--:-- /mi")</span>
+            <span class="telemetry-unit">pace</span>
+        </div>
+    </div>
+
+    <!-- Recorder Controls -->
+    @if (!TrailService.IsRecording)
+    {
+        <button type="button" class="btn-record-start" @onclick="StartRecordingAsync">
+            ● Start Hike Recording
+        </button>
+    }
+    else
+    {
+        <div class="form-group-mobile">
+            <label for="hike-notes">Field Notes (optional)</label>
+            <input id="hike-notes"
+                   type="text"
+                   class="form-input-mobile"
+                   placeholder="Add trail observations or weather notes..."
+                   @bind="_hikeNotes" />
+        </div>
+
+        <div class="recorder-controls-row">
+            @if (TrailService.IsPaused)
+            {
+                <button type="button" class="btn-primary-mobile" @onclick="ResumeRecording">
+                    ▶ Resume
+                </button>
+            }
+            else
+            {
+                <button type="button" class="btn-secondary-mobile" @onclick="PauseRecording">
+                    ❚❚ Pause
+                </button>
+            }
+
+            <button type="button" class="btn-danger-mobile" @onclick="FinishAndSaveAsync">
+                ■ Finish &amp; Save
+            </button>
+        </div>
+    }
+
+    @if (!string.IsNullOrWhiteSpace(_saveError))
+    {
+        <p class="capture-error" style="border-radius: 8px;" role="alert">@_saveError</p>
+    }
+
+    @if (_lastSavedHike is not null)
+    {
+        <div class="alert-success-mobile" style="flex-direction: column; align-items: stretch;">
+            <div style="display: flex; align-items: center; justify-content: space-between; gap: .5rem;">
+                <div>
+                    <strong>Hike Saved!</strong> @_lastSavedHike.TrailName — @FormatDistance(_lastSavedHike.DistanceMiles) in @_lastSavedHike.ElapsedTime.ToString(@"mm\:ss").
+                </div>
+                <button type="button" class="btn-link-inline" @onclick='() => Navigation.NavigateTo("/profile")'>
+                    View in Profile →
+                </button>
+            </div>
+            @if (_canSaveRecordedRoute)
+            {
+                <button type="button" class="btn-primary-mobile" @onclick="SaveRecordedAsCustomTrailAsync">
+                    Save Recorded Route as Custom Trail &amp; Edit Tags →
+                </button>
+            }
+        </div>
+    }
+</section>
+}
