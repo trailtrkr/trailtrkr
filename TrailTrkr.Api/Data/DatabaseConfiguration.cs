@@ -18,6 +18,32 @@ public static class DatabaseConfiguration
         "TrailtrkrDatabase";
 
     /// <summary>
+    /// Resolves the required PostgreSQL connection string from configuration,
+    /// checking <see cref="ConnectionStringName"/> first and falling back to
+    /// <c>Postgres</c>.
+    /// </summary>
+    public static string GetRequiredConnectionString(
+        IConfiguration configuration)
+    {
+        var connectionString = configuration.GetConnectionString(
+            ConnectionStringName);
+
+        if (string.IsNullOrWhiteSpace(connectionString))
+        {
+            connectionString = configuration.GetConnectionString("Postgres");
+        }
+
+        if (string.IsNullOrWhiteSpace(connectionString))
+        {
+            throw new InvalidOperationException(
+                $"Connection string '{ConnectionStringName}' (or 'Postgres') " +
+                "has not been configured.");
+        }
+
+        return connectionString;
+    }
+
+    /// <summary>
     /// Registers the application database context
     /// with PostgreSQL and NetTopologySuite support.
     /// </summary>
@@ -26,16 +52,7 @@ public static class DatabaseConfiguration
         IConfiguration configuration)
     {
         // Retrieve the database connection string
-        var connectionString = configuration.GetConnectionString(
-            ConnectionStringName);
-
-        // Validate that database configuration exists
-        if (string.IsNullOrWhiteSpace(connectionString))
-        {
-            throw new InvalidOperationException(
-                $"Connection string '{ConnectionStringName}' " +
-                "has not been configured.");
-        }
+        var connectionString = GetRequiredConnectionString(configuration);
 
         // Register the application database context
         services.AddDbContext<ApplicationDbContext>(options =>

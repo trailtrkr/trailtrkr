@@ -1,0 +1,305 @@
+@page "/record"
+@implements IDisposable
+@using TrailTrkr.App.Controllers
+@using TrailTrkr.Shared.Contracts
+@inject ITrailService TrailService
+@inject ILocationService LocationService
+@inject IReportRepository ReportRepo
+@inject IAuthService AuthService
+@inject CustomTrailsController CustomTrails
+@inject NavigationManager Navigation
+
+<PageTitle>Capture Field Report • TrailTrkr</PageTitle>
+
+@if (!AuthService.IsAuthenticated)
+{
+    <AuthRequiredCard Message="Please sign in with a TrailUser account to record discoveries or submit field reports." />
+}
+else
+{
+<section class="mobile-screen">
+    <div class="screen-header-split">
+        <div class="screen-header">
+            <h1>Capture Discovery</h1>
+            <p>Snap trail breaks, weird weather, landscape sights &amp; flora/fauna.</p>
+        </div>
+        <button type="button"
+                class="btn-hike-pill @(TrailService.IsRecording ? "active" : "")"
+                @onclick='() => Navigation.NavigateTo("/hike")'>
+            @if (TrailService.IsRecording && TrailService.ActiveHike is not null)
+            {
+                <span class="pulse-dot @(TrailService.IsPaused ? "paused" : "")"></span>
+                <span>Hike @TrailService.ActiveHike.ElapsedTime.ToString(@"mm\:ss")</span>
+            }
+            else
+            {
+                <span>🥾 Hike</span>
+            }
+        </button>
+    </div>
+
+    <!-- Photo Blob Capture Card (attached to Wildlife Observations per schema) -->
+    @if (_selectedReportTypeCode == ReportTypeCodes.WildlifeObservation)
+    {
+        <div class="capture-photo-card">
+        <div class="capture-photo-header">
+            <div>
+                <strong>Field Photos</strong>
+                <span class="capture-photo-sub">Saved as binary blobs (ready for GCS / AWS S3 sync)</span>
+            </div>
+            <span class="section-count">@_photos.Count</span>
+        </div>
+
+        <div class="capture-btn-row">
+            <button type="button" class="btn-capture-camera" disabled="@_capturingPhoto" @onclick="CaptureFromCameraAsync">
+                <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/>
+                    <circle cx="12" cy="13" r="3"/>
+                </svg>
+                <span>@(_capturingPhoto ? "Opening…" : "Take Photo")</span>
+            </button>
+
+            <button type="button" class="btn-secondary-mobile" disabled="@_capturingPhoto" @onclick="PickFromLibraryAsync">
+                🖼 Gallery
+            </button>
+        </div>
+
+        <label class="capture-file-fallback">
+            <span>Or upload image file</span>
+            <InputFile OnChange="HandleInputFileAsync" accept="image/*" multiple />
+        </label>
+
+        @if (_photos.Count > 0)
+        {
+            <div class="capture-preview-grid">
+                @for (int i = 0; i < _photos.Count; i++)
+                {
+                    var index = i;
+                    var photo = _photos[index];
+                    <div class="capture-preview-item">
+                        <img src="@photo.PreviewDataUrl" alt="Captured trail observation preview" />
+                        <div class="capture-preview-meta">
+                            <span>@FormatBytes(photo.Bytes.Length)</span>
+                            <button type="button" class="btn-icon-delete" title="Remove photo" @onclick="() => RemovePhoto(index)">✕</button>
+                        </div>
+                    </div>
+                }
+            </div>
+        }
+        </div>
+    }
+
+    <!-- Report Type Switcher (from ReportTypes reference table) -->
+    <div class="content-card">
+        <div class="form-group-mobile">
+            <label>What did you find?</label>
+            <div class="report-type-tabs" role="tablist">
+                @foreach (var rType in _reportTypes)
+                {
+                    var isSelected = _selectedReportTypeCode == rType.Code;
+                    <button type="button"
+                            class="report-type-tab @(isSelected ? "active" : "")"
+                            @onclick="() => SelectReportType(rType.Code)">
+                        @(rType.Code == ReportTypeCodes.WildlifeObservation ? "🌿 Flora & Fauna" : "⚡ Trail Break / Weather / Land")
+                    </button>
+                }
+            </div>
+        </div>
+
+        <!-- Trail Picker (Auto-filled from active hike or trail) -->
+        <div class="form-group-mobile">
+            <div class="section-header-inline">
+                <label for="report-trail">
+                    Trail @(_selectedReportTypeCode == ReportTypeCodes.TrailCondition ? "(Required)" : "(Optional)")
+                </label>
+                @if (TrailService.IsRecording && TrailService.ActiveHike is not null)
+                {
+                    <span class="badge-autofill">Auto-filled from active hike</span>
+                }
+            </div>
+            <select id="report-trail" class="form-input-mobile" @bind="_selectedTrailKey">
+                @if (TrailService.IsRecording && TrailService.ActiveHike?.TrailId is null)
+                {
+                    <option value="freehike">Active Free GPS Hike (Current Area)</option>
+                }
+                @if (_selectedReportTypeCode == ReportTypeCodes.WildlifeObservation)
+                {
+                    <option value="">Off-trail / General area</option>
+                }
+                else
+                {
+                    <option value="">-- Select trail --</option>
+                }
+                <optgroup label="Official Park Trails">
+                    @foreach (var trail in _trails)
+                    {
+                        <option value="@($"catalog:{trail.Id}")">@trail.Name</option>
+                    }
+                </optgroup>
+                @if (_customTrails.Count > 0)
+                {
+                    <optgroup label="Custom Trails">
+                        @foreach (var custom in _customTrails)
+                        {
+                            <option value="@($"custom:{custom.Id}")">@custom.Properties.Name</option>
+                        }
+                    </optgroup>
+                }
+            </select>
+        </div>
+
+        @if (_selectedReportTypeCode == ReportTypeCodes.WildlifeObservation)
+        {
+            <!-- Flora & Fauna Tagging (Sensitive/Invasive classification handled by Web Admin/Reviewer) -->
+            <div class="form-group-mobile">
+                <label for="species-search">Tag Flora / Fauna / Fungi Species</label>
+                <input id="species-search"
+                       type="search"
+                       class="form-input-mobile"
+                       placeholder="Search deer, heron, trillium, morel..."
+                       value="@_speciesQuery"
+                       @oninput="OnSpeciesSearchInputAsync" />
+            </div>
+
+            <div class="species-chip-list">
+                <button type="button"
+                        class="species-chip @(_selectedSpeciesId is null ? "active" : "")"
+                        @onclick="ClearSelectedSpecies">
+                    Unknown / Custom Tag
+                </button>
+                @foreach (var sp in _filteredSpecies)
+                {
+                    var selected = _selectedSpeciesId == sp.Id;
+                    <button type="button"
+                            class="species-chip @(selected ? "active" : "")"
+                            @onclick="() => SelectSpecies(sp)">
+                        <strong>@(sp.CommonName ?? sp.ScientificName)</strong>
+                        <small>@sp.TaxonomicGroup</small>
+                    </button>
+                }
+            </div>
+
+            @if (_selectedSpeciesId is null)
+            {
+                <div class="form-group-mobile">
+                    <label for="tentative-species">Tentative Species / Discovery Tag</label>
+                    <input id="tentative-species"
+                           type="text"
+                           maxlength="255"
+                           class="form-input-mobile"
+                           placeholder="e.g., Red-tailed hawk, unknown wildflower..."
+                           @bind="_tentativeSpeciesName" />
+                </div>
+            }
+            else if (_selectedSpecies is not null)
+            {
+                <div class="selected-species-pill">
+                    <div>
+                        <strong>@_selectedSpecies.CommonName</strong>
+                        <em>(@_selectedSpecies.ScientificName)</em>
+                    </div>
+                    <span>@_selectedSpecies.TaxonomicGroup</span>
+                </div>
+            }
+
+            <div class="capture-two-col">
+                <div class="form-group-mobile">
+                    <label for="obs-count">Count (leave blank if unknown)</label>
+                    <input id="obs-count"
+                           type="number"
+                           min="1"
+                           class="form-input-mobile"
+                           placeholder="e.g., 2"
+                           @bind="_observationCount" />
+                </div>
+                <div class="form-group-mobile">
+                    <label for="obs-visibility">Visibility</label>
+                    <select id="obs-visibility" class="form-input-mobile" @bind="_visibility">
+                        <option value="@ReportVisibility.Public">Public Feed</option>
+                        <option value="@ReportVisibility.Private">Private Log</option>
+                    </select>
+                </div>
+            </div>
+
+            <div class="form-group-mobile">
+                <label for="obs-notes">Discovery Notes</label>
+                <textarea id="obs-notes"
+                          rows="3"
+                          class="form-input-mobile"
+                          placeholder="What did you see? Behavior, habitat, trail marker..."
+                          @bind="_notes"></textarea>
+            </div>
+        }
+        else
+        {
+            <!-- Trail Breaks, Weather & Landscape Conditions -->
+            <div class="form-group-mobile">
+                <label>Condition / Phenomenon Type</label>
+                <div class="condition-chip-grid">
+                    @foreach (var ct in _conditionTypes)
+                    {
+                        var selected = _selectedConditionTypeId == ct.Id;
+                        <button type="button"
+                                class="species-chip @(selected ? "active" : "")"
+                                @onclick="() => _selectedConditionTypeId = ct.Id">
+                            <strong>@ct.Name</strong>
+                        </button>
+                    }
+                </div>
+            </div>
+
+            <div class="form-group-mobile">
+                <label for="cond-desc">Description (Required)</label>
+                <textarea id="cond-desc"
+                          rows="3"
+                          class="form-input-mobile"
+                          placeholder="Describe the trail break, weather event, flooding, or landscape sight..."
+                          @bind="_conditionDescription"></textarea>
+            </div>
+
+            <div class="form-group-mobile">
+                <label for="cond-visibility">Visibility</label>
+                <select id="cond-visibility" class="form-input-mobile" @bind="_visibility">
+                    <option value="@ReportVisibility.Public">Public Trail Feed</option>
+                    <option value="@ReportVisibility.Private">Private Log</option>
+                </select>
+            </div>
+        }
+
+        <label class="flag-check" style="margin-bottom: .75rem;">
+            <input type="checkbox" @bind="_isAnonymous" />
+            <span>Post anonymously (hide my display name)</span>
+        </label>
+
+        <!-- Location & Submit -->
+        <div class="capture-location-bar">
+            <span>📍 @CurrentCoordinateLabel</span>
+            <button type="button" class="btn-link-inline" @onclick="RefreshGpsAsync">Refresh GPS</button>
+        </div>
+
+        @if (!string.IsNullOrWhiteSpace(_errorMessage))
+        {
+            <p class="capture-error" role="alert">@_errorMessage</p>
+        }
+
+        <button type="button" class="btn-record-start" style="width: 100%;" disabled="@_submitting" @onclick="SubmitReportAsync">
+            @(_submitting ? "Saving Report & Photo Blobs…" : "Post Discovery to Trail Feed")
+        </button>
+    </div>
+
+    @if (_submittedResult is not null)
+    {
+        <div class="alert-success-mobile">
+            <div>
+                <strong>Discovery Posted!</strong> Status: @_submittedResult.StatusCode
+            </div>
+            @if (!string.IsNullOrWhiteSpace(_submittedReturnUrl))
+            {
+                <button type="button" class="btn-link-inline" @onclick="() => Navigation.NavigateTo(_submittedReturnUrl)">
+                    View Trail Feed →
+                </button>
+            }
+        </div>
+    }
+</section>
+}

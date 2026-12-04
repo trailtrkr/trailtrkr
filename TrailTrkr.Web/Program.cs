@@ -1,3 +1,4 @@
+using TrailTrkr.Shared.Api;
 using TrailTrkr.Web.Components;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -5,6 +6,12 @@ var builder = WebApplication.CreateBuilder(args);
 // Add services to the container.
 builder.Services.AddRazorComponents()
     .AddInteractiveServerComponents();
+
+var apiBaseUrl = builder.Configuration["ApiBaseUrl"] ?? "http://localhost:5024/";
+builder.Services.AddHttpClient<TrailApiClient>(client =>
+{
+    client.BaseAddress = new Uri(apiBaseUrl.EndsWith('/') ? apiBaseUrl : apiBaseUrl + "/");
+});
 
 var app = builder.Build();
 

@@ -1,0 +1,133 @@
+@page "/saved"
+@inject ITrailService TrailService
+@inject IAuthService AuthService
+@inject NavigationManager Navigation
+@inject TrailTrkr.App.Controllers.CustomTrailsController CustomTrails
+
+<PageTitle>Saved Trails • TrailTrkr</PageTitle>
+
+@if (!AuthService.IsAuthenticated)
+{
+    <AuthRequiredCard Message="Please sign in with a TrailUser account to view bookmarks or manage saved custom trails." />
+}
+else
+{
+<section class="mobile-screen">
+    <div class="screen-header">
+        <h1>Saved Trails</h1>
+        <p>Your bookmarks and the trails you’ve drawn on this device.</p>
+    </div>
+
+    @if (_customError is not null)
+    {
+        <p role="alert">@_customError</p>
+    }
+    @if (_customTrails.Count > 0)
+    {
+        <div class="section-header">
+            <h2>Custom trails</h2>
+            <button type="button" class="btn-link-inline" @onclick="ClearCustomTrailsAsync">Clear all</button>
+        </div>
+        <div class="trail-list">
+            @foreach (var trail in _customTrails)
+            {
+                <div class="trailhead-link">
+                    <a class="trailhead-link-main" href="@($"custom-trail/{trail.Id}")">
+                        <div class="trail-badge-row" style="margin-bottom: .25rem;">
+                            <span class="badge-custom @(trail.Properties.IsShared ? "shared" : "personal")">
+                                @(trail.Properties.IsShared ? "Shared Custom" : "Personal Route")
+                            </span>
+                            @if (trail.Properties.Difficulty is { } diff)
+                            {
+                                <span class="badge-difficulty difficulty-@diff.ToString().ToLowerInvariant()">@diff</span>
+                            }
+                            else
+                            {
+                                <span class="badge-info-na">Info not available</span>
+                            }
+                        </div>
+                        <strong>@trail.Properties.Name</strong>
+                        <small>@(TrailService.UseMetricUnits ? $"{trail.Properties.LengthMiles * 1.609344:0.00} km" : $"{trail.Properties.LengthMiles:0.00} mi") · @trail.Geometry.Coordinates.Length points</small>
+                    </a>
+                    <div class="trailhead-link-actions">
+                        <a class="btn-link-inline" href="@($"custom-trail/{trail.Id}")">Edit</a>
+                        <a class="btn-link-inline" href="@($"hike?custom={trail.Id}")">Hike</a>
+                        <button type="button" class="btn-icon-delete" title="Delete trail" aria-label="Delete @trail.Properties.Name"
+                                @onclick="() => DeleteCustomTrailAsync(trail.Id)">✕</button>
+                    </div>
+                </div>
+            }
+        </div>
+    }
+
+    @if (SavedList.Count == 0 && _customTrails.Count == 0 && _customError is null && _loaded)
+    {
+        <div class="empty-state-card">
+            <h3>No Saved Trails Yet</h3>
+            <p>Bookmark a trail in Explore or draw your own from the Map tab.</p>
+            <button type="button" class="btn-primary-mobile" @onclick='() => Navigation.NavigateTo("/")'>
+                Explore Trails
+            </button>
+        </div>
+    }
+    else if (SavedList.Count > 0)
+    {
+        <div class="section-header"><h2>Bookmarks</h2></div>
+        <div class="trail-list">
+            @foreach (var trail in SavedList)
+            {
+                <TrailCard Trail="trail"
+                           OnSelect="OpenTrailDetail"
+                           OnToggleSave="ToggleSave" />
+            }
+        </div>
+    }
+</section>
+}
+
+@code {
+    private IReadOnlyList<CustomTrail> _customTrails = [];
+    private string? _customError;
+    private bool _loaded;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (!AuthService.IsAuthenticated) return;
+
+        try
+        {
+            await TrailService.RefreshAsync();
+            _customTrails = (await CustomTrails.ListAsync()).OrderByDescending(t => t.Properties.CreatedAt).ToList();
+        }
+        catch (Exception ex)
+        {
+            _customError = $"Could not load trails from TrailTrkr.Api: {ex.Message}";
+        }
+        _loaded = true;
+    }
+
+    private IReadOnlyList<Trail> SavedList =>
+        TrailService.GetTrails(savedOnly: true);
+
+    private void OpenTrailDetail(string trailId)
+    {
+        Navigation.NavigateTo($"/trail/{trailId}");
+    }
+
+    private async Task ToggleSave(string trailId)
+    {
+        await TrailService.ToggleSaveTrailAsync(trailId);
+    }
+
+    private async Task DeleteCustomTrailAsync(Guid id)
+    {
+        await CustomTrails.DeleteAsync(id);
+        _customTrails = _customTrails.Where(t => t.Id != id).ToList();
+    }
+
+    private async Task ClearCustomTrailsAsync()
+    {
+        await CustomTrails.ClearAsync();
+        _customTrails = [];
+    }
+}

@@ -1,107 +1,101 @@
-
+using System.Text;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.IdentityModel.Tokens;
 using TrailTrkr.Api.Data;
 using TrailTrkr.Api.Identity;
+using TrailTrkr.Api.Services;
 
-// Recognize the explicit reference data initialization option.
-var seedReferenceData = args.Contains(
-    "--seed-reference-data",
-    StringComparer.Ordinal);
-
-// Remove the custom option before processing standard
-// ASP.NET Core configuration arguments.
-var applicationArgs = args
-    .Where(argument => !string.Equals(
-        argument,
-        "--seed-reference-data",
-        StringComparison.Ordinal))
-    .ToArray();
-
-var builder = WebApplication.CreateBuilder(applicationArgs);
-
-// Add services to the container.
+var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddControllers();
-// Learn more about configuring OpenAPI at https://aka.ms/aspnet/openapi
 builder.Services.AddOpenApi();
+builder.Services.AddCors(options =>
+{
+    options.AddDefaultPolicy(policy =>
+        policy.AllowAnyOrigin().AllowAnyMethod().AllowAnyHeader());
+});
 
-// Register the PostgreSQL/PostGIS application database context.
+var postgresConn = DatabaseConfiguration.GetRequiredConnectionString(builder.Configuration);
+
+var mediaRoot = builder.Configuration["MediaStorageRoot"]
+    ?? Path.Combine(builder.Environment.ContentRootPath, "media-store");
+
+// Register the PostgreSQL/PostGIS EF Core database context and ASP.NET Core Identity services.
 builder.Services.ConfigureTrailtrkrDatabase(builder.Configuration);
+builder.Services.ConfigureTrailtrkrIdentity();
 
-// Register the cookie authentication scheme backing ASP.NET Core Identity.
-// SignInManager requires an authentication scheme to be present.
-builder.Services.AddAuthentication(
-        IdentityConstants.ApplicationScheme)
+var dataProtection = builder.Services.AddDataProtection()
+    .SetApplicationName("TrailTrkr.Api");
+var dpKeysPath = builder.Configuration["DataProtection:KeysPath"];
+if (!string.IsNullOrWhiteSpace(dpKeysPath))
+{
+    dataProtection.PersistKeysToFileSystem(new DirectoryInfo(dpKeysPath));
+}
+
+builder.Services.AddSingleton(_ => new PostgresApiDatabase(postgresConn, mediaRoot));
+builder.Services.AddSingleton<JwtTokenService>();
+
+var issuer = builder.Configuration["Jwt:Issuer"] ?? "TrailTrkr.Api";
+var audience = builder.Configuration["Jwt:Audience"] ?? "TrailTrkr.Clients";
+var signingKey = builder.Configuration["Jwt:SigningKey"]
+    ?? throw new InvalidOperationException("Jwt:SigningKey is not configured.");
+
+builder.Services.AddAuthentication(options =>
+{
+    options.DefaultAuthenticateScheme = JwtBearerDefaults.AuthenticationScheme;
+    options.DefaultChallengeScheme = JwtBearerDefaults.AuthenticationScheme;
+    options.DefaultScheme = JwtBearerDefaults.AuthenticationScheme;
+})
+    .AddJwtBearer(options =>
+    {
+        options.TokenValidationParameters = new TokenValidationParameters
+        {
+            ValidateIssuer = true,
+            ValidIssuer = issuer,
+            ValidateAudience = true,
+            ValidAudience = audience,
+            ValidateIssuerSigningKey = true,
+            IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(signingKey)),
+            ValidateLifetime = true,
+            ClockSkew = TimeSpan.FromMinutes(1)
+        };
+    })
     .AddIdentityCookies();
 
-// Register Identity services, role support and account security policies.
-builder.Services.ConfigureTrailtrkrIdentity();
+builder.Services.AddAuthorization();
 
 // Register controlled domain reference data initialization.
 builder.Services.AddScoped<ReferenceDataInitializer>();
 
 var app = builder.Build();
 
-// Execute reference data initialization only when explicitly
-// requested. Ordinary API startup does not seed the database.
-if (seedReferenceData)
+using (var scope = app.Services.CreateScope())
 {
-    try
-    {
-        await using var scope =
-            app.Services.CreateAsyncScope();
+    var dbContext = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+    await dbContext.Database.MigrateAsync();
 
-        var referenceInitializer =
-            scope.ServiceProvider
-                .GetRequiredService<ReferenceDataInitializer>();
+    PostgresSchemaInitializer.EnsureInitialized(postgresConn, builder.Environment.ContentRootPath);
 
-        var roleInitializer =
-            scope.ServiceProvider
-                .GetRequiredService<RoleInitializer>();
-
-        app.Logger.LogInformation(
-            "Beginning controlled reference data initialization.");
-
-        // Initialize the essential domain reference records.
-        await referenceInitializer.InitializeAsync();
-
-        // Initialize the standardized ASP.NET Core Identity roles.
-        await roleInitializer.InitializeAsync();
-
-        app.Logger.LogInformation(
-            "Controlled reference data initialization completed.");
-
-        Environment.ExitCode = 0;
-    }
-    catch (Exception exception)
-    {
-        app.Logger.LogError(
-            exception,
-            "Controlled reference data initialization failed.");
-
-        Environment.ExitCode = 1;
-    }
-    finally
-    {
-        await app.DisposeAsync();
-    }
-
-    // Exit without starting the HTTP server.
-    return;
+    var roleInitializer = scope.ServiceProvider.GetRequiredService<RoleInitializer>();
+    await roleInitializer.InitializeAsync();
 }
 
-// Configure the HTTP request pipeline.
+app.Services.GetRequiredService<PostgresApiDatabase>().EnsureAuthUsersSeeded();
+
 if (app.Environment.IsDevelopment())
 {
     app.MapOpenApi();
 }
+else
+{
+    app.UseHttpsRedirection();
+}
 
-app.UseHttpsRedirection();
-
+app.UseCors();
 app.UseAuthentication();
-
 app.UseAuthorization();
-
 app.MapControllers();
-
-app.Run();
+await app.RunAsync();

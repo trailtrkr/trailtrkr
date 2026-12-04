@@ -1,0 +1,288 @@
+@implements IDisposable
+@using TrailTrkr.Shared.Contracts
+@inject IReportRepository ReportRepo
+@inject IMediaBlobStore MediaStore
+@inject NavigationManager Navigation
+
+<div class="content-card">
+    <div class="section-header-inline">
+        <h3>Trail Field Feed</h3>
+        @if (AllowPost && !string.IsNullOrWhiteSpace(CaptureUrl))
+        {
+            <button type="button" class="btn-link-inline" @onclick='() => Navigation.NavigateTo(CaptureUrl)'>
+                ＋ Post Discovery
+            </button>
+        }
+    </div>
+
+    <div class="filter-chip-row feed-filter-row" role="tablist" aria-label="Filter trail feed">
+        <button type="button" class="filter-chip @(_feedFilter == "ALL" ? "active" : "")"
+                @onclick='() => _feedFilter = "ALL"'>
+            All (@_reports.Count)
+        </button>
+        <button type="button" class="filter-chip @(_feedFilter == "PROBLEMS" ? "active" : "")"
+                @onclick='() => _feedFilter = "PROBLEMS"'>
+            ⚠ Problems (@_reports.Count(IsProblemReport))
+        </button>
+        <button type="button" class="filter-chip @(_feedFilter == "WILDLIFE" ? "active" : "")"
+                @onclick='() => _feedFilter = "WILDLIFE"'>
+            🌿 Flora &amp; Fauna
+        </button>
+        <button type="button" class="filter-chip @(_feedFilter == "PHENOMENA" ? "active" : "")"
+                @onclick='() => _feedFilter = "PHENOMENA"'>
+            🌩 Weather &amp; Land
+        </button>
+    </div>
+
+    @if (FilteredFeedReports.Count == 0)
+    {
+        <p class="muted-text">@(AllowPost ? "No discoveries posted in this category yet. Tap “Snap Report” to share what you see!" : "No discoveries posted in this category yet.")</p>
+    }
+    else
+    {
+        <div class="feed-list">
+            @foreach (var report in FilteredFeedReports)
+            {
+                var isProblem = IsProblemReport(report);
+                var author = report.IsAnonymous
+                    ? "Anonymous Hiker"
+                    : (report.SubmittedByDisplayName ?? "Trail Explorer");
+                var initials = GetInitials(author);
+                var mediaList = GetReportMedia(report);
+
+                <article class="feed-post @(isProblem ? "feed-post-problem" : "")">
+                    <header class="feed-post-header">
+                        <div class="feed-author">
+                            <span class="feed-avatar @(report.IsAnonymous ? "anon" : "")">@initials</span>
+                            <div>
+                                <strong>@author</strong>
+                                <small>@report.SubmittedAt.ToLocalTime().ToString("MMM d, h:mm tt")</small>
+                            </div>
+                        </div>
+                        <div class="feed-status-group">
+                            @if (isProblem)
+                            {
+                                <span class="feed-badge problem">Trail Problem</span>
+                            }
+                            @if (report.Visibility == ReportVisibility.Private)
+                            {
+                                <span class="feed-badge private">Private</span>
+                            }
+                            <span class="feed-badge status-@report.ReportStatusCode.ToLowerInvariant()">
+                                @report.ReportStatusCode
+                            </span>
+                        </div>
+                    </header>
+
+                    @if (mediaList.Count > 0)
+                    {
+                        <div class="feed-media-strip">
+                            @foreach (var media in mediaList)
+                            {
+                                @if (_mediaUrls.TryGetValue(media.ObjectKey, out var dataUrl))
+                                {
+                                    <img class="feed-post-photo" src="@dataUrl" alt="@(media.OriginalFileName ?? "Trail report photo")" />
+                                }
+                                else
+                                {
+                                    <div class="feed-photo-placeholder">Stored blob: @media.ObjectKey</div>
+                                }
+                            }
+                        </div>
+                    }
+
+                    @if (report.WildlifeObservation is { } obs)
+                    {
+                        <div class="feed-tags-row">
+                            <span class="feed-tag wildlife">
+                                🌿 @(obs.Species?.CommonName ?? obs.TentativeSpeciesName ?? "Wildlife / Flora Sighting")
+                            </span>
+                            @if (obs.Species?.ScientificName is { } sci)
+                            {
+                                <span class="feed-tag"><em>@sci</em></span>
+                            }
+                            @if (obs.Species?.TaxonomicGroup is { } grp)
+                            {
+                                <span class="feed-tag">@grp</span>
+                            }
+                            @if (obs.Count is int count)
+                            {
+                                <span class="feed-tag">Count: @count</span>
+                            }
+                            @if (obs.IsInvasive)
+                            {
+                                <span class="feed-tag invasive">Invasive (Admin/Reviewer Tagged)</span>
+                            }
+                            @if (obs.IsSensitive)
+                            {
+                                <span class="feed-tag sensitive">Sensitive (Masked GPS)</span>
+                            }
+                        </div>
+                        @if (!string.IsNullOrWhiteSpace(obs.Notes))
+                        {
+                            <p class="feed-body">@obs.Notes</p>
+                        }
+                    }
+                    else if (report.TrailConditionReport is { } cond)
+                    {
+                        <div class="feed-tags-row">
+                            <span class="feed-tag condition">
+                                ⚡ @(cond.ConditionType?.Name ?? "Trail Condition")
+                            </span>
+                        </div>
+                        <p class="feed-body">@cond.Description</p>
+                    }
+                    @* Skewed data here for sensitive animals. *@
+                    <footer class="feed-post-footer">
+                        <span class="feed-coords">
+                            📍 @FormatPoint(report.Location)
+                            @if (report.WildlifeObservation?.IsSensitive == true && report.SubmittedById != ReportRepo.CurrentUserId)
+                            {
+                                <span>(100 ft masked)</span>
+                            }
+                        </span>
+                    </footer>
+
+                    @if (report.Reviews.Count > 0)
+                    {
+                        var lastReview = report.Reviews[^1];
+                        <div class="feed-review-note">
+                            Reviewer Note (@lastReview.ReviewedAt.ToLocalTime().ToString("MMM d, h:mm tt")): @(lastReview.Comments ?? report.ReportStatusCode)
+                        </div>
+                    }
+                </article>
+            }
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired]
+    public Guid TrailDatabaseId { get; set; }
+
+    [Parameter]
+    public string? CaptureUrl { get; set; }
+
+    [Parameter]
+    public bool AllowPost { get; set; } = true;
+
+    private IReadOnlyList<ReportDto> _reports = [];
+    private readonly Dictionary<string, string> _mediaUrls = new(StringComparer.Ordinal);
+    private string _feedFilter = "ALL";
+    private bool _disposed;
+
+    private IReadOnlyList<ReportDto> FilteredFeedReports
+    {
+        get
+        {
+            IEnumerable<ReportDto> filtered = _feedFilter switch
+            {
+                "PROBLEMS" => _reports.Where(IsProblemReport),
+                "WILDLIFE" => _reports.Where(r => r.ReportTypeCode == ReportTypeCodes.WildlifeObservation),
+                "PHENOMENA" => _reports.Where(r => r.TrailConditionReport?.ConditionType?.Code is
+                    ConditionTypeCodes.HazardousCondition or ConditionTypeCodes.Other),
+                _ => _reports
+            };
+
+            return filtered
+                .OrderByDescending(IsProblemReport)
+                .ThenByDescending(r => r.SubmittedAt)
+                .ThenByDescending(r => r.Id)
+                .ToList();
+        }
+    }
+
+    protected override void OnInitialized()
+    {
+        ReportRepo.OnReportsChanged += HandleReportsChanged;
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        await LoadReportsAsync();
+    }
+
+    private async Task LoadReportsAsync()
+    {
+        if (TrailDatabaseId == Guid.Empty)
+        {
+            _reports = [];
+            return;
+        }
+
+        try
+        {
+            _reports = await ReportRepo.GetReportsForTrailAsync(TrailDatabaseId);
+
+            foreach (var report in _reports)
+            {
+                foreach (var media in GetReportMedia(report))
+                {
+                    if (_mediaUrls.ContainsKey(media.ObjectKey)) continue;
+                    var url = await MediaStore.GetPreviewDataUrlAsync(media.ObjectKey, media.ContentType);
+                    if (url is not null)
+                        _mediaUrls[media.ObjectKey] = url;
+                }
+            }
+        }
+        catch
+        {
+            _reports = [];
+        }
+    }
+
+    private static bool IsProblemReport(ReportDto report)
+    {
+        if (report.TrailConditionReport?.ConditionType?.Code is
+            ConditionTypeCodes.Obstruction or
+            ConditionTypeCodes.Flooding or
+            ConditionTypeCodes.Erosion or
+            ConditionTypeCodes.SurfaceDamage or
+            ConditionTypeCodes.InfrastructureDamage or
+            ConditionTypeCodes.HazardousCondition)
+        {
+            return true;
+        }
+
+        return report.WildlifeObservation?.IsInvasive == true;
+    }
+
+    private static IReadOnlyList<ObservationMediaDto> GetReportMedia(ReportDto report) =>
+        report.WildlifeObservation?.Media
+        ?? report.TrailConditionReport?.Media
+        ?? [];
+
+    private static string GetInitials(string name)
+    {
+        var parts = name.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        return parts.Length switch
+        {
+            0 => "?",
+            1 => parts[0][..1].ToUpperInvariant(),
+            _ => $"{char.ToUpperInvariant(parts[0][0])}{char.ToUpperInvariant(parts[^1][0])}"
+        };
+    }
+
+    private static string FormatPoint(GeoPointDto point)
+    {
+        var ns = point.Latitude >= 0 ? "N" : "S";
+        var ew = point.Longitude >= 0 ? "E" : "W";
+        return $"{Math.Abs(point.Latitude):0.0000}° {ns}, {Math.Abs(point.Longitude):0.0000}° {ew}";
+    }
+
+    private void HandleReportsChanged()
+    {
+        if (_disposed) return;
+        _ = InvokeAsync(async () =>
+        {
+            await LoadReportsAsync();
+            if (!_disposed) StateHasChanged();
+        });
+    }
+
+    public void Dispose()
+    {
+        _disposed = true;
+        ReportRepo.OnReportsChanged -= HandleReportsChanged;
+    }
+}

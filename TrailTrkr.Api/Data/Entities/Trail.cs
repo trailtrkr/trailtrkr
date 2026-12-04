@@ -1,5 +1,6 @@
 using NetTopologySuite.Geometries;
 using TrailTrkr.Api.Data.Enums;
+using TrailTrkr.Api.Identity;
 
 namespace TrailTrkr.Api.Data.Entities;
 
@@ -19,10 +20,23 @@ public class Trail
 
     public string? ExternalTrailId { get; set; }
 
+    // Ownership and sharing for user-created custom trails
+    public Guid? OwnerUserId { get; set; }
+
+    public bool IsShared { get; set; }
+
     // Descriptive information
     public string Name { get; set; } = string.Empty;
 
     public string? Description { get; set; }
+
+    public string? ParkOrRegion { get; set; }
+
+    public int? ElevationGainFeet { get; set; }
+
+    public int? EstimatedDurationMinutes { get; set; }
+
+    public string[] Tags { get; set; } = [];
 
     /// <summary>
     /// Provider-reported or independently established trail
@@ -31,7 +45,7 @@ public class Trail
     public decimal? LengthMiles { get; set; }
 
     public TrailDifficulty Difficulty { get; set; }
-        = TrailDifficulty.Unknown;
+        = TrailDifficulty.Easy;
 
     // Spatial information
 
@@ -55,6 +69,8 @@ public class Trail
 
     // Navigation properties
     public TrailSource? TrailSource { get; set; }
+
+    public ApplicationUser? OwnerUser { get; set; }
 
     public ICollection<OfficialTrailNotice> OfficialNotices
         { get; set; } = new List<OfficialTrailNotice>();

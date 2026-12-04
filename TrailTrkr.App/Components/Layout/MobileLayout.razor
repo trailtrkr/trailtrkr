@@ -1,0 +1,73 @@
+@inherits LayoutComponentBase
+@implements IDisposable
+@inject ITrailService TrailService
+@inject IAuthService AuthService
+@inject NavigationManager Navigation
+
+<div class="mobile-shell">
+    <header class="mobile-topbar">
+        <div class="brand-group" @onclick='() => Navigation.NavigateTo("/")'>
+            <span class="brand-logo" aria-hidden="true">
+                <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="m8 3 4 8 5-5 5 15H2L8 3z"/>
+                </svg>
+            </span>
+            <div>
+                <div class="brand-title">TrailTrkr</div>
+                <div class="brand-subtitle">Field &amp; Trail Companion</div>
+            </div>
+        </div>
+
+        @if (!AuthService.IsAuthenticated)
+        {
+            <button type="button" class="topbar-hike-btn" @onclick="OpenSignIn">
+                Guest · Sign In
+            </button>
+        }
+        else if (TrailService.IsRecording && TrailService.ActiveHike is not null)
+        {
+            <button type="button" class="live-hike-pill" @onclick='() => Navigation.NavigateTo("/hike")'>
+                <span class="pulse-dot @(TrailService.IsPaused ? "paused" : "")"></span>
+                <span>@(TrailService.IsPaused ? "PAUSED" : TrailService.ActiveHike.ElapsedTime.ToString(@"mm\:ss"))</span>
+            </button>
+        }
+        else
+        {
+            <button type="button" class="topbar-hike-btn" @onclick='() => Navigation.NavigateTo("/hike")' title="Open Hike Tracker & Turn-by-Turn">
+                <span class="gps-dot"></span> Hike
+            </button>
+        }
+    </header>
+
+    <main class="mobile-viewport">
+        @Body
+    </main>
+
+    <BottomNav />
+</div>
+
+@code {
+    protected override async Task OnInitializedAsync()
+    {
+        TrailService.OnStateChanged += HandleStateChanged;
+        AuthService.OnAuthStateChanged += HandleStateChanged;
+        await AuthService.InitializeAsync();
+    }
+
+    private void OpenSignIn()
+    {
+        Navigation.NavigateTo("/");
+        AuthService.ExitGuestMode();
+    }
+
+    private void HandleStateChanged()
+    {
+        InvokeAsync(StateHasChanged);
+    }
+
+    public void Dispose()
+    {
+        TrailService.OnStateChanged -= HandleStateChanged;
+        AuthService.OnAuthStateChanged -= HandleStateChanged;
+    }
+}

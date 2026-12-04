@@ -1,0 +1,309 @@
+@page "/trail/{Id}"
+@implements IDisposable
+@using TrailTrkr.Shared.Contracts
+@inject ITrailService TrailService
+@inject IReportRepository ReportRepo
+@inject IAuthService AuthService
+@inject NavigationManager Navigation
+
+<PageTitle>@(_trail?.Name ?? "Trail Details") • TrailTrkr</PageTitle>
+
+@if (_trail is null)
+{
+    <section class="mobile-screen">
+        <div class="empty-state-card">
+            <h3>Trail Not Found</h3>
+            <p>We couldn't find the requested trail.</p>
+            <button type="button" class="btn-primary-mobile" @onclick='() => Navigation.NavigateTo("/")'>
+                Back to Explore
+            </button>
+        </div>
+    </section>
+}
+else
+{
+    <section class="mobile-screen">
+        <!-- Top Navigation Bar for Detail View -->
+        <div class="detail-nav-row">
+            <button type="button" class="btn-icon-back" @onclick='() => Navigation.NavigateTo("/")'>
+                ← Back
+            </button>
+
+            @if (AuthService.IsAuthenticated)
+            {
+                <button type="button"
+                        class="btn-icon-action @(_trail.IsSaved ? "saved" : "")"
+                        @onclick="ToggleSave">
+                    @(_trail.IsSaved ? "★ Saved" : "☆ Save Trail")
+                </button>
+            }
+        </div>
+
+        <!-- Hero Summary Card -->
+        <div class="detail-hero-card">
+            <div class="trail-badge-row">
+                @if (_trail.IsOfficial)
+                {
+                    <span class="badge-official">✓ Official Trail · @_trail.OfficialSourceName</span>
+                }
+                <span class="badge-difficulty difficulty-@_trail.Difficulty.ToString().ToLowerInvariant()">
+                    @_trail.Difficulty
+                </span>
+                <span class="badge-status status-@_trail.Status.ToString().ToLowerInvariant()">
+                    ● @_trail.Status
+                </span>
+            </div>
+
+            <h1 class="detail-title">@_trail.Name</h1>
+            <p class="detail-region">@_trail.ParkOrRegion</p>
+
+            <!-- 4-Stat Grid -->
+            <div class="detail-stats-grid">
+                <div class="stat-tile">
+                    <span class="stat-tile-label">Distance</span>
+                    <span class="stat-tile-value">@_trail.DistanceMiles.ToString("0.0") mi</span>
+                </div>
+                <div class="stat-tile">
+                    <span class="stat-tile-label">Elev. Gain</span>
+                    <span class="stat-tile-value">+@_trail.ElevationGainFeet ft</span>
+                </div>
+                <div class="stat-tile">
+                    <span class="stat-tile-label">Est. Time</span>
+                    <span class="stat-tile-value">@_trail.FormattedDuration</span>
+                </div>
+                <div class="stat-tile">
+                    <span class="stat-tile-label">Rating</span>
+                    <span class="stat-tile-value">★ @_trail.Rating.ToString("0.0") (@_trail.ReviewCount)</span>
+                </div>
+            </div>
+        </div>
+
+        <a class="trailhead-link" href="@($"map?trailhead={Uri.EscapeDataString(_trail.Id)}")">
+            <span>
+                <strong>View trailhead on map</strong>
+                <small>@_trail.Latitude.ToString("0.0000")°, @_trail.Longitude.ToString("0.0000")°</small>
+            </span>
+            <span aria-hidden="true">→</span>
+        </a>
+
+        <!-- Primary Action Buttons -->
+        @if (AuthService.IsAuthenticated)
+        {
+            <div class="detail-actions-row">
+                <button type="button" class="btn-primary-mobile" @onclick="StartHikeOnTrail">
+                    🥾 Start Hike
+                </button>
+                <button type="button" class="btn-secondary-mobile" @onclick="OpenCaptureReport">
+                    📸 Snap Report
+                </button>
+            </div>
+        }
+        else
+        {
+            <div class="content-card">
+                <p class="muted-text" style="margin-top: 0; margin-bottom: .55rem;">
+                    Guest mode is read-only. Sign in as a <strong>TrailUser</strong> to record hikes, save trails, or submit field reports.
+                </p>
+                <button type="button" class="btn-primary-mobile" style="width: 100%;" @onclick="OpenSignIn">
+                    Sign In / Create TrailUser Account
+                </button>
+            </div>
+        }
+
+        <!-- Official Trail Notices (distinct from community reports) -->
+        @if (_notices.Count > 0)
+        {
+            <div class="content-card official-notice-card">
+                <div class="section-header-inline">
+                    <h3>Official Trail Notices</h3>
+                    <span class="section-count">@_notices.Count</span>
+                </div>
+                <div class="notice-list">
+                    @foreach (var notice in _notices)
+                    {
+                        var stateLabel = GetNoticeLifecycleLabel(notice);
+                        <div class="notice-item notice-@notice.NoticeType.ToString().ToLowerInvariant()">
+                            <div class="notice-item-top">
+                                <span class="notice-type-pill">@notice.NoticeType</span>
+                                <span class="notice-state-pill">@stateLabel</span>
+                            </div>
+                            <strong>@notice.Title</strong>
+                            <p>@notice.Description</p>
+                            <small>
+                                Effective @notice.EffectiveFrom.ToLocalTime().ToString("MMM d, h:mm tt")
+                                @if (notice.EffectiveUntil is { } until)
+                                {
+                                    <span> – @until.ToLocalTime().ToString("MMM d, h:mm tt")</span>
+                                }
+                                @if (!string.IsNullOrWhiteSpace(notice.PublishedByDisplayName))
+                                {
+                                    <span> · @notice.PublishedByDisplayName</span>
+                                }
+                            </small>
+                        </div>
+                    }
+                </div>
+            </div>
+        }
+
+        <!-- Trail Safety Assessment (Read-only on mobile; managed by Park Admin & Dev Admin web portal) -->
+        <div class="content-card safety-card">
+            <div class="section-header-inline">
+                <h3>Safety Assessment</h3>
+                @if (HasActiveOfficialClosure)
+                {
+                    <span class="badge-status status-closed">Official Closure Active</span>
+                }
+                else if (_safety?.Score is decimal score)
+                {
+                    <span class="safety-score-pill">@($"{score * 100:0}%")</span>
+                }
+                else
+                {
+                    <span class="safety-score-pill unavailable">Unavailable</span>
+                }
+            </div>
+
+            @if (HasActiveOfficialClosure)
+            {
+                <p class="safety-closure-warning">
+                    An active official trail closure is in effect and overrides any favorable automated safety rating.
+                </p>
+            }
+
+            @if (_safety is not null)
+            {
+                <p class="muted-text">
+                    Assessed @_safety.AssessedAt.ToLocalTime().ToString("MMM d, h:mm tt") · Algorithm: <code>@_safety.AlgorithmVersion</code>
+                </p>
+                @if (_safety.Factors.Count > 0)
+                {
+                    <div class="safety-factor-list">
+                        @foreach (var f in _safety.Factors)
+                        {
+                            <div class="safety-factor-row">
+                                <span>@(f.FactorName ?? f.FactorCode)</span>
+                                <strong>@($"{f.FactorValue * 100:0}%")</strong>
+                            </div>
+                        }
+                    </div>
+                }
+            }
+            else
+            {
+                <p class="muted-text">No automated safety assessment recorded yet for this trail.</p>
+            }
+            <p class="safety-admin-caption">Safety scoring factors and weights are configured by Park Admins &amp; Dev Admins only.</p>
+        </div>
+
+        <!-- Overview & Tags -->
+        <div class="content-card">
+            <h3>Trail Overview</h3>
+            <p class="trail-description">@_trail.Description</p>
+
+            <div class="trail-tags-row">
+                @foreach (var tag in _trail.Tags)
+                {
+                    <span class="trail-tag">@tag</span>
+                }
+            </div>
+        </div>
+
+        <!-- Social Media Style Trail Field Feed (Problems First, Read-Only Status) -->
+        <TrailFeedPanel TrailDatabaseId="_trail.DatabaseId"
+                        AllowPost="AuthService.IsAuthenticated"
+                        CaptureUrl="@($"record?trailId={Uri.EscapeDataString(_trail.Id)}")" />
+    </section>
+}
+
+@code {
+    [Parameter]
+    public string Id { get; set; } = string.Empty;
+
+    private Trail? _trail;
+    private IReadOnlyList<OfficialTrailNoticeDto> _notices = [];
+    private TrailSafetyAssessmentDto? _safety;
+    private bool _disposed;
+
+    private bool HasActiveOfficialClosure => _notices.Any(n =>
+        n.NoticeType == OfficialNoticeType.Closure
+        && n.WithdrawnAt is null
+        && n.EffectiveFrom <= DateTime.UtcNow
+        && (n.EffectiveUntil is null || n.EffectiveUntil > DateTime.UtcNow));
+
+    protected override void OnInitialized()
+    {
+        TrailService.OnStateChanged += HandleStateChanged;
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        await LoadTrailDataAsync();
+    }
+
+    private async Task LoadTrailDataAsync()
+    {
+        _trail = TrailService.GetTrailById(Id);
+        if (_trail is null)
+        {
+            await TrailService.RefreshAsync();
+            _trail = TrailService.GetTrailById(Id);
+        }
+        if (_trail is null) return;
+
+        try
+        {
+            _notices = await ReportRepo.GetNoticesForTrailAsync(_trail.DatabaseId);
+            _safety = await ReportRepo.GetLatestSafetyAssessmentAsync(_trail.DatabaseId);
+        }
+        catch
+        {
+            _notices = [];
+            _safety = null;
+        }
+    }
+
+    private async Task ToggleSave()
+    {
+        if (_trail is not null)
+            await TrailService.ToggleSaveTrailAsync(_trail.Id);
+    }
+
+    private void StartHikeOnTrail()
+    {
+        if (_trail is not null)
+            Navigation.NavigateTo($"/hike?trailId={Uri.EscapeDataString(_trail.Id)}");
+    }
+
+    private void OpenCaptureReport()
+    {
+        if (_trail is not null)
+            Navigation.NavigateTo($"/record?trailId={Uri.EscapeDataString(_trail.Id)}");
+    }
+
+    private void OpenSignIn()
+    {
+        Navigation.NavigateTo("/");
+        AuthService.ExitGuestMode();
+    }
+
+    private static string GetNoticeLifecycleLabel(OfficialTrailNoticeDto notice)
+    {
+        if (notice.WithdrawnAt is not null) return "Withdrawn";
+        var now = DateTime.UtcNow;
+        if (notice.EffectiveFrom > now) return "Scheduled";
+        if (notice.EffectiveUntil is { } until && until <= now) return "Expired";
+        return "Active";
+    }
+
+    private void HandleStateChanged()
+    {
+        if (!_disposed) _ = InvokeAsync(StateHasChanged);
+    }
+
+    public void Dispose()
+    {
+        _disposed = true;
+        TrailService.OnStateChanged -= HandleStateChanged;
+    }
+}
