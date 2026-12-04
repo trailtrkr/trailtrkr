@@ -109,6 +109,7 @@ secrets.json
 *.key
 *.crt
 *.cer
+.aspnet/
 
 # Local database certificate directories / archives
 certs/

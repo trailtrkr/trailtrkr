@@ -1,5 +1,6 @@
 using System.Text;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
@@ -25,6 +26,14 @@ var mediaRoot = builder.Configuration["MediaStorageRoot"]
 // Register the PostgreSQL/PostGIS EF Core database context and ASP.NET Core Identity services.
 builder.Services.ConfigureTrailtrkrDatabase(builder.Configuration);
 builder.Services.ConfigureTrailtrkrIdentity();
+
+var dataProtection = builder.Services.AddDataProtection()
+    .SetApplicationName("TrailTrkr.Api");
+var dpKeysPath = builder.Configuration["DataProtection:KeysPath"];
+if (!string.IsNullOrWhiteSpace(dpKeysPath))
+{
+    dataProtection.PersistKeysToFileSystem(new DirectoryInfo(dpKeysPath));
+}
 
 builder.Services.AddSingleton(_ => new PostgresApiDatabase(postgresConn, mediaRoot));
 builder.Services.AddSingleton<JwtTokenService>();
