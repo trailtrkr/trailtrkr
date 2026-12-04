@@ -58,18 +58,6 @@ builder.Services.AddAuthentication(options =>
 
 builder.Services.AddAuthorization();
 
-// Register the PostgreSQL/PostGIS application database context.
-builder.Services.ConfigureTrailtrkrDatabase(builder.Configuration);
-
-// Register the cookie authentication scheme backing ASP.NET Core Identity.
-// SignInManager requires an authentication scheme to be present.
-builder.Services.AddAuthentication(
-        IdentityConstants.ApplicationScheme)
-    .AddIdentityCookies();
-
-// Register Identity services, role support and account security policies.
-builder.Services.ConfigureTrailtrkrIdentity();
-
 // Register controlled domain reference data initialization.
 builder.Services.AddScoped<ReferenceDataInitializer>();
 
