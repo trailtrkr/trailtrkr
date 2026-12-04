@@ -188,34 +188,33 @@ public sealed class ApiAuthService(TrailApiClient api) : IAuthService
 
     private static async Task<string?> GetSecretAsync(string key)
     {
+        // Ensure legacy plaintext secrets from older builds are never retained in Preferences.
+        Preferences.Default.Remove(key);
+
         try
         {
             var value = await SecureStorage.Default.GetAsync(key);
-            if (!string.IsNullOrWhiteSpace(value))
-                return value;
+            return string.IsNullOrWhiteSpace(value) ? null : value;
         }
         catch
         {
-            // Fallback for unsigned simulator / MacCatalyst keychain environments.
+            // SecureStorage unavailable (e.g., unsigned simulator/keychain): require fresh sign-in.
+            return null;
         }
-
-        return Preferences.Default.Get<string?>(key, null);
     }
 
     private static async Task SetSecretAsync(string key, string value)
     {
+        Preferences.Default.Remove(key);
+
         try
         {
             await SecureStorage.Default.SetAsync(key, value);
-            Preferences.Default.Remove(key);
-            return;
         }
         catch
         {
-            // Fallback for unsigned simulator / MacCatalyst keychain environments.
+            // Keep the token in memory for the current session only; never downgrade to Preferences.
         }
-
-        Preferences.Default.Set(key, value);
     }
 
     private static void RemoveSecret(string key)
