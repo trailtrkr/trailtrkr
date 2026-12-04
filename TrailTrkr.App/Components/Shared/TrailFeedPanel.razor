@@ -132,13 +132,13 @@
                         </div>
                         <p class="feed-body">@cond.Description</p>
                     }
-
+                    @* Skewed data here for sensitive animals. *@
                     <footer class="feed-post-footer">
                         <span class="feed-coords">
                             📍 @FormatPoint(report.Location)
                             @if (report.WildlifeObservation?.IsSensitive == true && report.SubmittedById != ReportRepo.CurrentUserId)
                             {
-                                <span>(masked)</span>
+                                <span>(100 ft masked)</span>
                             }
                         </span>
                     </footer>

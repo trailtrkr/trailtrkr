@@ -509,8 +509,11 @@ public sealed class PostgresApiDatabase(string connectionString, string mediaSto
                 var typeCode = r.GetString(4);
                 var isSensitive = !r.IsDBNull(20) && r.GetBoolean(20);
                 var isOwner = currentUserId.HasValue && submittedById == currentUserId.Value;
-                var lat = isSensitive && !isOwner ? Math.Round(r.GetDouble(8), 2) : r.GetDouble(8);
-                var lon = isSensitive && !isOwner ? Math.Round(r.GetDouble(9), 2) : r.GetDouble(9);
+                var rawLat = r.GetDouble(8);
+                var rawLon = r.GetDouble(9);
+                var (lat, lon) = isSensitive && !isOwner
+                    ? SkewLocationByFeet(id, rawLat, rawLon, 100.0)
+                    : (rawLat, rawLon);
 
                 WildlifeObservationDto? wildlife = null;
                 if (typeCode == ReportTypeCodes.WildlifeObservation && !r.IsDBNull(18))
@@ -1283,6 +1286,29 @@ public sealed class PostgresApiDatabase(string connectionString, string mediaSto
     {
         var pts = coords.Select(p => string.Create(CultureInfo.InvariantCulture, $"{p[0]} {p[1]}"));
         return $"LINESTRING({string.Join(", ", pts)})";
+    }
+
+    private static (double Latitude, double Longitude) SkewLocationByFeet(
+        Guid reportId,
+        double latitude,
+        double longitude,
+        double distanceFeet)
+    {
+        var distanceMeters = distanceFeet * 0.3048;
+        var bytes = reportId.ToByteArray();
+        var angle = (BitConverter.ToUInt32(bytes, 0) / (double)uint.MaxValue) * (2.0 * Math.PI);
+
+        const double metersPerDegreeLat = 111_320.0;
+        var dLat = (distanceMeters * Math.Cos(angle)) / metersPerDegreeLat;
+        var cosLat = Math.Max(0.01, Math.Cos(latitude * Math.PI / 180.0));
+        var dLon = (distanceMeters * Math.Sin(angle)) / (metersPerDegreeLat * cosLat);
+
+        var skewedLat = Math.Clamp(latitude + dLat, -90.0, 90.0);
+        var skewedLon = longitude + dLon;
+        if (skewedLon > 180.0) skewedLon -= 360.0;
+        if (skewedLon < -180.0) skewedLon += 360.0;
+
+        return (skewedLat, skewedLon);
     }
 
     private static double MeasureMiles(double[][] coords)
