@@ -724,6 +724,11 @@ namespace TrailTrkr.Api.Migrations
                         .HasColumnType("character varying(255)")
                         .HasColumnName("external_trail_id");
 
+                    b.Property<bool>("IsShared")
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false)
+                        .HasColumnName("is_shared");
+
                     b.Property<decimal?>("LengthMiles")
                         .HasPrecision(10, 3)
                         .HasColumnType("numeric(10,3)")
@@ -734,6 +739,10 @@ namespace TrailTrkr.Api.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)")
                         .HasColumnName("name");
+
+                    b.Property<Guid?>("OwnerUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("owner_user_id");
 
                     b.Property<LineString>("Path")
                         .HasColumnType("geometry(LineString,4326)")
@@ -757,6 +766,9 @@ namespace TrailTrkr.Api.Migrations
 
                     b.HasIndex("Name")
                         .HasDatabaseName("ix_trails_name");
+
+                    b.HasIndex("OwnerUserId")
+                        .HasDatabaseName("ix_trails_owner_user_id");
 
                     b.HasIndex("Path")
                         .HasDatabaseName("ix_trails_path_gist");
@@ -1262,11 +1274,19 @@ namespace TrailTrkr.Api.Migrations
 
             modelBuilder.Entity("TrailTrkr.Api.Data.Entities.Trail", b =>
                 {
+                    b.HasOne("TrailTrkr.Api.Identity.ApplicationUser", "OwnerUser")
+                        .WithMany()
+                        .HasForeignKey("OwnerUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_trails_asp_net_users_owner_user_id");
+
                     b.HasOne("TrailTrkr.Api.Data.Entities.TrailSource", "TrailSource")
                         .WithMany("Trails")
                         .HasForeignKey("TrailSourceId")
                         .OnDelete(DeleteBehavior.ClientNoAction)
                         .HasConstraintName("fk_trails_trail_sources_trail_source_id");
+
+                    b.Navigation("OwnerUser");
 
                     b.Navigation("TrailSource");
                 });

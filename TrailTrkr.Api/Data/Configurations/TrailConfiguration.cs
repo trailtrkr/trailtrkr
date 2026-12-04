@@ -129,6 +129,20 @@ public class TrailConfiguration
             .HasColumnType("character varying(255)")
             .IsRequired(false);
 
+        // Optional owning user for user-created custom trails.
+        builder.Property(trail => trail.OwnerUserId)
+            .HasColumnName("owner_user_id")
+            .HasColumnType("uuid")
+            .IsRequired(false);
+
+        // Whether a custom trail is shared publicly with other users.
+        builder.Property(trail => trail.IsShared)
+            .HasColumnName("is_shared")
+            .HasColumnType("boolean")
+            .HasDefaultValue(false)
+            .ValueGeneratedNever()
+            .IsRequired();
+
         // Required trail display name.
         builder.Property(trail => trail.Name)
             .HasColumnName("name")
@@ -207,6 +221,15 @@ public class TrailConfiguration
             .HasConstraintName(
                 "fk_trails_trail_sources_trail_source_id");
 
+        // A custom trail may optionally reference its owning user.
+        builder.HasOne(trail => trail.OwnerUser)
+            .WithMany()
+            .HasForeignKey(trail => trail.OwnerUserId)
+            .IsRequired(false)
+            .OnDelete(DeleteBehavior.Restrict)
+            .HasConstraintName(
+                "fk_trails_asp_net_users_owner_user_id");
+
         // Trail is the principal entity in its relationships
         // with Report, OfficialTrailNotice, and
         // TrailSafetyAssessment.
@@ -242,6 +265,10 @@ public class TrailConfiguration
         // key referential integrity checks.
         builder.HasIndex(trail => trail.TrailSourceId)
             .HasDatabaseName("ix_trails_trail_source_id");
+
+        // Support owner-scoped custom trail queries.
+        builder.HasIndex(trail => trail.OwnerUserId)
+            .HasDatabaseName("ix_trails_owner_user_id");
 
         // Support compatible trail name lookup and sorting
         // operations. Trail names are not globally unique.

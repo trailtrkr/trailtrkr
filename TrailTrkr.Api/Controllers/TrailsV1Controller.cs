@@ -185,13 +185,13 @@ public sealed class TrailsV1Controller(PostgresApiDatabase db) : ControllerBase
     [HttpGet("custom-trails")]
     [AllowAnonymous]
     public async Task<ActionResult<IReadOnlyList<CustomTrailContractDto>>> GetCustomTrails(CancellationToken ct) =>
-        Ok(await db.GetCustomTrailsAsync(ct));
+        Ok(await db.GetCustomTrailsAsync(TryGetUserId(), ct));
 
     [HttpGet("custom-trails/{id:guid}")]
     [AllowAnonymous]
     public async Task<ActionResult<CustomTrailContractDto>> GetCustomTrail(Guid id, CancellationToken ct)
     {
-        var trail = await db.GetCustomTrailAsync(id, ct);
+        var trail = await db.GetCustomTrailAsync(id, TryGetUserId(), ct);
         return trail is null ? NotFound() : Ok(trail);
     }
 
@@ -200,12 +200,13 @@ public sealed class TrailsV1Controller(PostgresApiDatabase db) : ControllerBase
     public async Task<ActionResult<CustomTrailContractDto>> CreateCustomTrail(
         [FromBody] SaveCustomTrailRequest request, CancellationToken ct)
     {
+        if (TryGetUserId() is not Guid userId) return Unauthorized();
         if (string.IsNullOrWhiteSpace(request.Name) || request.Coordinates is not { Length: >= 2 })
             return BadRequest(new ProblemDetails { Title = "Valid name and at least two coordinates are required." });
 
         try
         {
-            var created = await db.CreateCustomTrailAsync(request, ct);
+            var created = await db.CreateCustomTrailAsync(userId, request, ct);
             return Created($"api/v1/custom-trails/{created.Id}", created);
         }
         catch (ArgumentException ex)
@@ -219,18 +220,24 @@ public sealed class TrailsV1Controller(PostgresApiDatabase db) : ControllerBase
     public async Task<ActionResult<CustomTrailContractDto>> UpdateCustomTrail(
         Guid id, [FromBody] UpdateCustomTrailRequest request, CancellationToken ct)
     {
+        if (TryGetUserId() is not Guid userId) return Unauthorized();
         if (string.IsNullOrWhiteSpace(request.Name))
             return BadRequest(new ProblemDetails { Title = "Trail name is required." });
 
-        var updated = await db.UpdateCustomTrailAsync(id, request, ct);
-        return updated is null ? NotFound() : Ok(updated);
+        var (found, forbidden, updated) = await db.UpdateCustomTrailAsync(id, userId, request, ct);
+        if (!found) return NotFound();
+        if (forbidden) return Forbid();
+        return Ok(updated);
     }
 
     [HttpDelete("custom-trails/{id:guid}")]
     [Authorize(Roles = EndUserAndStaffRoles)]
     public async Task<IActionResult> DeleteCustomTrail(Guid id, CancellationToken ct)
     {
-        await db.DeleteCustomTrailAsync(id, ct);
+        if (TryGetUserId() is not Guid userId) return Unauthorized();
+        var (found, forbidden) = await db.DeleteCustomTrailAsync(id, userId, ct);
+        if (!found) return NotFound();
+        if (forbidden) return Forbid();
         return NoContent();
     }
 
@@ -238,7 +245,8 @@ public sealed class TrailsV1Controller(PostgresApiDatabase db) : ControllerBase
     [Authorize(Roles = EndUserAndStaffRoles)]
     public async Task<IActionResult> ClearCustomTrails(CancellationToken ct)
     {
-        await db.ClearCustomTrailsAsync(ct);
+        if (TryGetUserId() is not Guid userId) return Unauthorized();
+        await db.ClearCustomTrailsAsync(userId, ct);
         return NoContent();
     }
 

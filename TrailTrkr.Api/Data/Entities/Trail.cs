@@ -1,5 +1,6 @@
 using NetTopologySuite.Geometries;
 using TrailTrkr.Api.Data.Enums;
+using TrailTrkr.Api.Identity;
 
 namespace TrailTrkr.Api.Data.Entities;
 
@@ -18,6 +19,11 @@ public class Trail
     public Guid? TrailSourceId { get; set; }
 
     public string? ExternalTrailId { get; set; }
+
+    // Ownership and sharing for user-created custom trails
+    public Guid? OwnerUserId { get; set; }
+
+    public bool IsShared { get; set; }
 
     // Descriptive information
     public string Name { get; set; } = string.Empty;
@@ -55,6 +61,8 @@ public class Trail
 
     // Navigation properties
     public TrailSource? TrailSource { get; set; }
+
+    public ApplicationUser? OwnerUser { get; set; }
 
     public ICollection<OfficialTrailNotice> OfficialNotices
         { get; set; } = new List<OfficialTrailNotice>();

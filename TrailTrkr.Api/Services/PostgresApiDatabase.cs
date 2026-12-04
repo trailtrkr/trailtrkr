@@ -761,15 +761,18 @@ public sealed class PostgresApiDatabase(string connectionString, string mediaSto
         return ReadMediaFile(r.GetString(0), r.GetString(1));
     }
 
-    public async Task<IReadOnlyList<CustomTrailContractDto>> GetCustomTrailsAsync(CancellationToken ct)
+    public async Task<IReadOnlyList<CustomTrailContractDto>> GetCustomTrailsAsync(Guid? callerUserId, CancellationToken ct)
     {
         await using var conn = await OpenConnectionAsync(ct);
         await using var cmd = new NpgsqlCommand("""
-            SELECT id, name, description, length_miles, difficulty, ST_AsGeoJSON(path), created_at, updated_at
+            SELECT id, name, description, length_miles, difficulty, ST_AsGeoJSON(path), created_at, updated_at,
+                   owner_user_id, is_shared
             FROM trails
             WHERE trail_source_id IS NULL
+              AND (is_shared = TRUE OR (@uid IS NOT NULL AND owner_user_id = @uid))
             ORDER BY created_at DESC, id DESC;
             """, conn);
+        cmd.Parameters.Add("@uid", NpgsqlDbType.Uuid).Value = (object?)callerUserId ?? DBNull.Value;
 
         var list = new List<CustomTrailContractDto>();
         await using var r = await cmd.ExecuteReaderAsync(ct);
@@ -778,22 +781,26 @@ public sealed class PostgresApiDatabase(string connectionString, string mediaSto
         return list;
     }
 
-    public async Task<CustomTrailContractDto?> GetCustomTrailAsync(Guid id, CancellationToken ct)
+    public async Task<CustomTrailContractDto?> GetCustomTrailAsync(Guid id, Guid? callerUserId, CancellationToken ct)
     {
         await using var conn = await OpenConnectionAsync(ct);
         await using var cmd = new NpgsqlCommand("""
-            SELECT id, name, description, length_miles, difficulty, ST_AsGeoJSON(path), created_at, updated_at
+            SELECT id, name, description, length_miles, difficulty, ST_AsGeoJSON(path), created_at, updated_at,
+                   owner_user_id, is_shared
             FROM trails
-            WHERE id = @id AND trail_source_id IS NULL
+            WHERE id = @id
+              AND trail_source_id IS NULL
+              AND (is_shared = TRUE OR (@uid IS NOT NULL AND owner_user_id = @uid))
             LIMIT 1;
             """, conn);
         cmd.Parameters.AddWithValue("@id", id);
+        cmd.Parameters.Add("@uid", NpgsqlDbType.Uuid).Value = (object?)callerUserId ?? DBNull.Value;
 
         await using var r = await cmd.ExecuteReaderAsync(ct);
         return await r.ReadAsync(ct) ? ReadCustomTrail(r) : null;
     }
 
-    public async Task<CustomTrailContractDto> CreateCustomTrailAsync(SaveCustomTrailRequest req, CancellationToken ct)
+    public async Task<CustomTrailContractDto> CreateCustomTrailAsync(Guid ownerUserId, SaveCustomTrailRequest req, CancellationToken ct)
     {
         var coords = NormalizeLineCoordinates(req.Coordinates);
         if (coords.Length < 2)
@@ -808,15 +815,19 @@ public sealed class PostgresApiDatabase(string connectionString, string mediaSto
         await using var conn = await OpenConnectionAsync(ct);
         await using var cmd = new NpgsqlCommand("""
             INSERT INTO trails
-                (id, trail_source_id, external_trail_id, name, description, length_miles, difficulty,
+                (id, trail_source_id, external_trail_id, owner_user_id, is_shared,
+                 name, description, length_miles, difficulty,
                  trailhead, path, created_at, updated_at)
             VALUES
-                (@id, NULL, NULL, @name, @desc, @len, 1,
+                (@id, NULL, NULL, @ownerId, @shared,
+                 @name, @desc, @len, 1,
                  ST_SetSRID(ST_MakePoint(@lon, @lat), 4326),
                  ST_GeomFromText(@wkt, 4326),
                  @created, @updated);
             """, conn);
         cmd.Parameters.AddWithValue("@id", id);
+        cmd.Parameters.AddWithValue("@ownerId", ownerUserId);
+        cmd.Parameters.AddWithValue("@shared", req.IsShared);
         cmd.Parameters.AddWithValue("@name", req.Name.Trim());
         cmd.Parameters.Add("@desc", NpgsqlDbType.Text).Value = string.IsNullOrWhiteSpace(req.Description) ? DBNull.Value : req.Description.Trim();
         cmd.Parameters.AddWithValue("@len", lengthMiles);
@@ -827,45 +838,89 @@ public sealed class PostgresApiDatabase(string connectionString, string mediaSto
         cmd.Parameters.AddWithValue("@updated", now);
         await cmd.ExecuteNonQueryAsync(ct);
 
-        return (await GetCustomTrailAsync(id, ct))!;
+        return (await GetCustomTrailAsync(id, ownerUserId, ct))!;
     }
 
-    public async Task<CustomTrailContractDto?> UpdateCustomTrailAsync(Guid id, UpdateCustomTrailRequest req, CancellationToken ct)
+    public async Task<(bool Found, bool Forbidden, CustomTrailContractDto? Trail)> UpdateCustomTrailAsync(
+        Guid id,
+        Guid callerUserId,
+        UpdateCustomTrailRequest req,
+        CancellationToken ct)
     {
+        await using var conn = await OpenConnectionAsync(ct);
+        var (found, ownerId) = await GetCustomTrailOwnerAsync(conn, id, ct);
+        if (!found)
+            return (false, false, null);
+        if (ownerId != callerUserId)
+            return (true, true, null);
+
         var now = DateTime.UtcNow;
         var diff = req.Difficulty.HasValue ? Math.Clamp((int)req.Difficulty.Value, 0, 3) : 1;
-        await using var conn = await OpenConnectionAsync(ct);
         await using var cmd = new NpgsqlCommand("""
             UPDATE trails
             SET name = @name,
                 description = @desc,
                 difficulty = @diff,
+                is_shared = @shared,
                 updated_at = @updated
-            WHERE id = @id AND trail_source_id IS NULL;
+            WHERE id = @id AND trail_source_id IS NULL AND owner_user_id = @uid;
             """, conn);
         cmd.Parameters.AddWithValue("@id", id);
+        cmd.Parameters.AddWithValue("@uid", callerUserId);
         cmd.Parameters.AddWithValue("@name", req.Name.Trim());
         cmd.Parameters.Add("@desc", NpgsqlDbType.Text).Value = string.IsNullOrWhiteSpace(req.Description) ? DBNull.Value : req.Description.Trim();
         cmd.Parameters.AddWithValue("@diff", diff);
+        cmd.Parameters.AddWithValue("@shared", req.IsShared);
         cmd.Parameters.AddWithValue("@updated", now);
 
         var rows = await cmd.ExecuteNonQueryAsync(ct);
-        return rows == 0 ? null : await GetCustomTrailAsync(id, ct);
+        return rows == 0
+            ? (false, false, null)
+            : (true, false, await GetCustomTrailAsync(id, callerUserId, ct));
     }
 
-    public async Task DeleteCustomTrailAsync(Guid id, CancellationToken ct)
+    public async Task<(bool Found, bool Forbidden)> DeleteCustomTrailAsync(Guid id, Guid callerUserId, CancellationToken ct)
     {
         await using var conn = await OpenConnectionAsync(ct);
-        await using var cmd = new NpgsqlCommand("DELETE FROM trails WHERE id = @id AND trail_source_id IS NULL;", conn);
+        var (found, ownerId) = await GetCustomTrailOwnerAsync(conn, id, ct);
+        if (!found)
+            return (false, false);
+        if (ownerId != callerUserId)
+            return (true, true);
+
+        await using var cmd = new NpgsqlCommand(
+            "DELETE FROM trails WHERE id = @id AND trail_source_id IS NULL AND owner_user_id = @uid;",
+            conn);
         cmd.Parameters.AddWithValue("@id", id);
+        cmd.Parameters.AddWithValue("@uid", callerUserId);
+        await cmd.ExecuteNonQueryAsync(ct);
+        return (true, false);
+    }
+
+    public async Task ClearCustomTrailsAsync(Guid callerUserId, CancellationToken ct)
+    {
+        await using var conn = await OpenConnectionAsync(ct);
+        await using var cmd = new NpgsqlCommand(
+            "DELETE FROM trails WHERE trail_source_id IS NULL AND owner_user_id = @uid;",
+            conn);
+        cmd.Parameters.AddWithValue("@uid", callerUserId);
         await cmd.ExecuteNonQueryAsync(ct);
     }
 
-    public async Task ClearCustomTrailsAsync(CancellationToken ct)
+    private static async Task<(bool Found, Guid? OwnerUserId)> GetCustomTrailOwnerAsync(
+        NpgsqlConnection conn,
+        Guid id,
+        CancellationToken ct)
     {
-        await using var conn = await OpenConnectionAsync(ct);
-        await using var cmd = new NpgsqlCommand("DELETE FROM trails WHERE trail_source_id IS NULL;", conn);
-        await cmd.ExecuteNonQueryAsync(ct);
+        await using var cmd = new NpgsqlCommand(
+            "SELECT owner_user_id FROM trails WHERE id = @id AND trail_source_id IS NULL LIMIT 1;",
+            conn);
+        cmd.Parameters.AddWithValue("@id", id);
+        await using var r = await cmd.ExecuteReaderAsync(ct);
+        if (!await r.ReadAsync(ct))
+            return (false, null);
+
+        return (true, r.IsDBNull(0) ? null : r.GetGuid(0));
     }
 
     // -------------------------------------------------------------------------
@@ -1140,7 +1195,7 @@ public sealed class PostgresApiDatabase(string connectionString, string mediaSto
 
         return new CustomTrailContractDto(
             Id: id,
-            OwnerUserId: Guid.Empty,
+            OwnerUserId: r.IsDBNull(8) ? Guid.Empty : r.GetGuid(8),
             Name: r.GetString(1),
             Description: r.IsDBNull(2) ? null : r.GetString(2),
             ParkOrRegion: "Custom Route",
@@ -1148,7 +1203,7 @@ public sealed class PostgresApiDatabase(string connectionString, string mediaSto
             Difficulty: (TrailDifficultyLevel)Math.Clamp(r.GetInt32(4), 0, 3),
             ElevationGainFeet: null,
             EstimatedDurationMinutes: len > 0 ? Math.Max(10, (int)Math.Round(len * 25.0)) : null,
-            IsShared: true,
+            IsShared: r.GetBoolean(9),
             Tags: [],
             Coordinates: coords,
             CreatedAt: created,
