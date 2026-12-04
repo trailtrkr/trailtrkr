@@ -719,6 +719,14 @@ namespace TrailTrkr.Api.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("difficulty");
 
+                    b.Property<int?>("ElevationGainFeet")
+                        .HasColumnType("integer")
+                        .HasColumnName("elevation_gain_feet");
+
+                    b.Property<int?>("EstimatedDurationMinutes")
+                        .HasColumnType("integer")
+                        .HasColumnName("estimated_duration_minutes");
+
                     b.Property<string>("ExternalTrailId")
                         .HasMaxLength(255)
                         .HasColumnType("character varying(255)")
@@ -744,9 +752,21 @@ namespace TrailTrkr.Api.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("owner_user_id");
 
+                    b.Property<string>("ParkOrRegion")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("park_or_region");
+
                     b.Property<LineString>("Path")
                         .HasColumnType("geometry(LineString,4326)")
                         .HasColumnName("path");
+
+                    b.PrimitiveCollection<string[]>("Tags")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("text[]")
+                        .HasColumnName("tags")
+                        .HasDefaultValueSql("'{}'::text[]");
 
                     b.Property<Guid?>("TrailSourceId")
                         .HasColumnType("uuid")

@@ -156,6 +156,32 @@ public class TrailConfiguration
             .HasColumnType("text")
             .IsRequired(false);
 
+        // Optional park or region label for custom routes.
+        builder.Property(trail => trail.ParkOrRegion)
+            .HasColumnName("park_or_region")
+            .HasMaxLength(200)
+            .HasColumnType("character varying(200)")
+            .IsRequired(false);
+
+        // Optional elevation gain in feet for custom routes.
+        builder.Property(trail => trail.ElevationGainFeet)
+            .HasColumnName("elevation_gain_feet")
+            .HasColumnType("integer")
+            .IsRequired(false);
+
+        // Optional estimated hike duration in minutes for custom routes.
+        builder.Property(trail => trail.EstimatedDurationMinutes)
+            .HasColumnName("estimated_duration_minutes")
+            .HasColumnType("integer")
+            .IsRequired(false);
+
+        // Tags associated with the trail.
+        builder.Property(trail => trail.Tags)
+            .HasColumnName("tags")
+            .HasColumnType("text[]")
+            .HasDefaultValueSql("'{}'::text[]")
+            .IsRequired();
+
         // Optional reported trail length in miles.
         // This value is independent of calculated path length.
         builder.Property(trail => trail.LengthMiles)

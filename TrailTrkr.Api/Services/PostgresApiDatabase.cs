@@ -766,7 +766,7 @@ public sealed class PostgresApiDatabase(string connectionString, string mediaSto
         await using var conn = await OpenConnectionAsync(ct);
         await using var cmd = new NpgsqlCommand("""
             SELECT id, name, description, length_miles, difficulty, ST_AsGeoJSON(path), created_at, updated_at,
-                   owner_user_id, is_shared
+                   owner_user_id, is_shared, park_or_region, elevation_gain_feet, estimated_duration_minutes, tags
             FROM trails
             WHERE trail_source_id IS NULL
               AND (is_shared = TRUE OR (@uid IS NOT NULL AND owner_user_id = @uid))
@@ -786,7 +786,7 @@ public sealed class PostgresApiDatabase(string connectionString, string mediaSto
         await using var conn = await OpenConnectionAsync(ct);
         await using var cmd = new NpgsqlCommand("""
             SELECT id, name, description, length_miles, difficulty, ST_AsGeoJSON(path), created_at, updated_at,
-                   owner_user_id, is_shared
+                   owner_user_id, is_shared, park_or_region, elevation_gain_feet, estimated_duration_minutes, tags
             FROM trails
             WHERE id = @id
               AND trail_source_id IS NULL
@@ -811,16 +811,17 @@ public sealed class PostgresApiDatabase(string connectionString, string mediaSto
         var lengthMiles = Math.Max(0.001m, Math.Round((decimal)MeasureMiles(coords), 3));
         var wkt = BuildLineStringWkt(coords);
         var head = coords[0];
+        var tags = NormalizeTags(req.Tags);
 
         await using var conn = await OpenConnectionAsync(ct);
         await using var cmd = new NpgsqlCommand("""
             INSERT INTO trails
                 (id, trail_source_id, external_trail_id, owner_user_id, is_shared,
-                 name, description, length_miles, difficulty,
+                 name, description, length_miles, difficulty, tags,
                  trailhead, path, created_at, updated_at)
             VALUES
                 (@id, NULL, NULL, @ownerId, @shared,
-                 @name, @desc, @len, 1,
+                 @name, @desc, @len, 1, @tags,
                  ST_SetSRID(ST_MakePoint(@lon, @lat), 4326),
                  ST_GeomFromText(@wkt, 4326),
                  @created, @updated);
@@ -831,6 +832,7 @@ public sealed class PostgresApiDatabase(string connectionString, string mediaSto
         cmd.Parameters.AddWithValue("@name", req.Name.Trim());
         cmd.Parameters.Add("@desc", NpgsqlDbType.Text).Value = string.IsNullOrWhiteSpace(req.Description) ? DBNull.Value : req.Description.Trim();
         cmd.Parameters.AddWithValue("@len", lengthMiles);
+        cmd.Parameters.Add("@tags", NpgsqlDbType.Array | NpgsqlDbType.Text).Value = tags;
         cmd.Parameters.AddWithValue("@lon", head[0]);
         cmd.Parameters.AddWithValue("@lat", head[1]);
         cmd.Parameters.AddWithValue("@wkt", wkt);
@@ -856,12 +858,17 @@ public sealed class PostgresApiDatabase(string connectionString, string mediaSto
 
         var now = DateTime.UtcNow;
         var diff = req.Difficulty.HasValue ? Math.Clamp((int)req.Difficulty.Value, 0, 3) : 1;
+        var tags = NormalizeTags(req.Tags);
         await using var cmd = new NpgsqlCommand("""
             UPDATE trails
             SET name = @name,
                 description = @desc,
+                park_or_region = @park,
                 difficulty = @diff,
+                elevation_gain_feet = @elev,
+                estimated_duration_minutes = @dur,
                 is_shared = @shared,
+                tags = @tags,
                 updated_at = @updated
             WHERE id = @id AND trail_source_id IS NULL AND owner_user_id = @uid;
             """, conn);
@@ -869,8 +876,12 @@ public sealed class PostgresApiDatabase(string connectionString, string mediaSto
         cmd.Parameters.AddWithValue("@uid", callerUserId);
         cmd.Parameters.AddWithValue("@name", req.Name.Trim());
         cmd.Parameters.Add("@desc", NpgsqlDbType.Text).Value = string.IsNullOrWhiteSpace(req.Description) ? DBNull.Value : req.Description.Trim();
+        cmd.Parameters.Add("@park", NpgsqlDbType.Varchar).Value = string.IsNullOrWhiteSpace(req.ParkOrRegion) ? DBNull.Value : req.ParkOrRegion.Trim();
         cmd.Parameters.AddWithValue("@diff", diff);
+        cmd.Parameters.Add("@elev", NpgsqlDbType.Integer).Value = (object?)req.ElevationGainFeet ?? DBNull.Value;
+        cmd.Parameters.Add("@dur", NpgsqlDbType.Integer).Value = (object?)req.EstimatedDurationMinutes ?? DBNull.Value;
         cmd.Parameters.AddWithValue("@shared", req.IsShared);
+        cmd.Parameters.Add("@tags", NpgsqlDbType.Array | NpgsqlDbType.Text).Value = tags;
         cmd.Parameters.AddWithValue("@updated", now);
 
         var rows = await cmd.ExecuteNonQueryAsync(ct);
@@ -1192,22 +1203,40 @@ public sealed class PostgresApiDatabase(string connectionString, string mediaSto
         var created = new DateTimeOffset(DateTime.SpecifyKind(r.GetFieldValue<DateTime>(6), DateTimeKind.Utc));
         var updated = new DateTimeOffset(DateTime.SpecifyKind(r.GetFieldValue<DateTime>(7), DateTimeKind.Utc));
         var len = r.IsDBNull(3) ? 0.0 : (double)r.GetDecimal(3);
+        var parkOrRegion = r.IsDBNull(10) ? "Custom Route" : r.GetString(10);
+        var elevationGainFeet = r.IsDBNull(11) ? (int?)null : r.GetInt32(11);
+        var estimatedDurationMinutes = r.IsDBNull(12)
+            ? (len > 0 ? Math.Max(10, (int)Math.Round(len * 25.0)) : (int?)null)
+            : r.GetInt32(12);
+        var tags = r.IsDBNull(13) ? [] : r.GetFieldValue<string[]>(13);
 
         return new CustomTrailContractDto(
             Id: id,
             OwnerUserId: r.IsDBNull(8) ? Guid.Empty : r.GetGuid(8),
             Name: r.GetString(1),
             Description: r.IsDBNull(2) ? null : r.GetString(2),
-            ParkOrRegion: "Custom Route",
+            ParkOrRegion: parkOrRegion,
             LengthMiles: len,
             Difficulty: (TrailDifficultyLevel)Math.Clamp(r.GetInt32(4), 0, 3),
-            ElevationGainFeet: null,
-            EstimatedDurationMinutes: len > 0 ? Math.Max(10, (int)Math.Round(len * 25.0)) : null,
+            ElevationGainFeet: elevationGainFeet,
+            EstimatedDurationMinutes: estimatedDurationMinutes,
             IsShared: r.GetBoolean(9),
-            Tags: [],
+            Tags: tags,
             Coordinates: coords,
             CreatedAt: created,
             UpdatedAt: updated);
+    }
+
+    private static string[] NormalizeTags(string[]? tags)
+    {
+        if (tags is null || tags.Length == 0)
+            return [];
+
+        return tags
+            .Where(t => !string.IsNullOrWhiteSpace(t))
+            .Select(t => t.Trim())
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToArray();
     }
 
     private static SpeciesDto ReadSpecies(NpgsqlDataReader r, int offset) =>

@@ -30,6 +30,14 @@ public class Trail
 
     public string? Description { get; set; }
 
+    public string? ParkOrRegion { get; set; }
+
+    public int? ElevationGainFeet { get; set; }
+
+    public int? EstimatedDurationMinutes { get; set; }
+
+    public string[] Tags { get; set; } = [];
+
     /// <summary>
     /// Provider-reported or independently established trail
     /// length in miles, rather than a derived geometry length.
