@@ -1,6 +1,10 @@
 using System.Text;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
+using TrailTrkr.Api.Data;
+using TrailTrkr.Api.Identity;
 using TrailTrkr.Api.Services;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -13,17 +17,16 @@ builder.Services.AddCors(options =>
         policy.AllowAnyOrigin().AllowAnyMethod().AllowAnyHeader());
 });
 
-var postgresConn = builder.Configuration.GetConnectionString("Postgres")
-    ?? throw new InvalidOperationException("ConnectionStrings:Postgres is not configured.");
+var postgresConn = DatabaseConfiguration.GetRequiredConnectionString(builder.Configuration);
 
 var mediaRoot = builder.Configuration["MediaStorageRoot"]
     ?? Path.Combine(builder.Environment.ContentRootPath, "media-store");
 
-PostgresSchemaInitializer.EnsureInitialized(postgresConn, builder.Environment.ContentRootPath);
-var postgresDb = new PostgresApiDatabase(postgresConn, mediaRoot);
-postgresDb.EnsureAuthUsersSeeded();
+// Register the PostgreSQL/PostGIS EF Core database context and ASP.NET Core Identity services.
+builder.Services.ConfigureTrailtrkrDatabase(builder.Configuration);
+builder.Services.ConfigureTrailtrkrIdentity();
 
-builder.Services.AddSingleton(postgresDb);
+builder.Services.AddSingleton(_ => new PostgresApiDatabase(postgresConn, mediaRoot));
 builder.Services.AddSingleton<JwtTokenService>();
 
 var issuer = builder.Configuration["Jwt:Issuer"] ?? "TrailTrkr.Api";
@@ -31,7 +34,12 @@ var audience = builder.Configuration["Jwt:Audience"] ?? "TrailTrkr.Clients";
 var signingKey = builder.Configuration["Jwt:SigningKey"]
     ?? throw new InvalidOperationException("Jwt:SigningKey is not configured.");
 
-builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
+builder.Services.AddAuthentication(options =>
+{
+    options.DefaultAuthenticateScheme = JwtBearerDefaults.AuthenticationScheme;
+    options.DefaultChallengeScheme = JwtBearerDefaults.AuthenticationScheme;
+    options.DefaultScheme = JwtBearerDefaults.AuthenticationScheme;
+})
     .AddJwtBearer(options =>
     {
         options.TokenValidationParameters = new TokenValidationParameters
@@ -45,11 +53,25 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
             ValidateLifetime = true,
             ClockSkew = TimeSpan.FromMinutes(1)
         };
-    });
+    })
+    .AddIdentityCookies();
 
 builder.Services.AddAuthorization();
 
 var app = builder.Build();
+
+using (var scope = app.Services.CreateScope())
+{
+    var dbContext = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+    await dbContext.Database.MigrateAsync();
+
+    PostgresSchemaInitializer.EnsureInitialized(postgresConn, builder.Environment.ContentRootPath);
+
+    var roleInitializer = scope.ServiceProvider.GetRequiredService<RoleInitializer>();
+    await roleInitializer.InitializeAsync();
+}
+
+app.Services.GetRequiredService<PostgresApiDatabase>().EnsureAuthUsersSeeded();
 
 if (app.Environment.IsDevelopment())
 {
@@ -64,4 +86,4 @@ app.UseCors();
 app.UseAuthentication();
 app.UseAuthorization();
 app.MapControllers();
-app.Run();
+await app.RunAsync();

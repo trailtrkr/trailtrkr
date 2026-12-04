@@ -6,7 +6,7 @@ INSERT INTO "AspNetRoles" ("Id", "Name", "NormalizedName", "ConcurrencyStamp") V
     ('10000000-0000-0000-0000-000000000002', 'Reviewer', 'REVIEWER', 'seed-role-reviewer'),
     ('10000000-0000-0000-0000-000000000003', 'Scientist', 'SCIENTIST', 'seed-role-scientist'),
     ('10000000-0000-0000-0000-000000000004', 'Admin', 'ADMIN', 'seed-role-admin')
-ON CONFLICT ("Id") DO NOTHING;
+ON CONFLICT DO NOTHING;
 
 INSERT INTO "AspNetUsers"
     ("Id", "DisplayName", "CreatedAt", "UserName", "NormalizedUserName", "Email", "NormalizedEmail",
@@ -27,7 +27,7 @@ VALUES
     ('88888888-8888-8888-8888-888888888812', 'Alex Rivera', '2026-11-15T12:00:00Z',
      'alex@trailtrkr.local', 'ALEX@TRAILTRKR.LOCAL', 'alex@trailtrkr.local', 'ALEX@TRAILTRKR.LOCAL',
      TRUE, FALSE, FALSE, FALSE, 0)
-ON CONFLICT ("Id") DO NOTHING;
+ON CONFLICT DO NOTHING;
 
 INSERT INTO trail_sources (id, name, website_url) VALUES
     ('12000000-0000-0000-0000-000000000001', 'Indiana DNR & Purdue Parks', 'https://www.in.gov/dnr/')

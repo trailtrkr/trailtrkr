@@ -30,25 +30,33 @@ public sealed class PostgresApiDatabase(string connectionString, string mediaSto
 
     private static void EnsureSeedAccount(NpgsqlConnection conn, Guid userId, string email, string password, params string[] roles)
     {
+        string? existingHash;
         using (var checkCmd = new NpgsqlCommand("""SELECT "PasswordHash" FROM "AspNetUsers" WHERE "Id" = @id LIMIT 1;""", conn))
         {
             checkCmd.Parameters.AddWithValue("@id", userId);
-            var existingHash = checkCmd.ExecuteScalar() as string;
-            if (string.IsNullOrEmpty(existingHash))
+            using var reader = checkCmd.ExecuteReader();
+            if (!reader.Read())
             {
-                using var upd = new NpgsqlCommand("""
-                    UPDATE "AspNetUsers"
-                    SET "PasswordHash" = @hash,
-                        "SecurityStamp" = @stamp,
-                        "ConcurrencyStamp" = @cstamp
-                    WHERE "Id" = @id;
-                    """, conn);
-                upd.Parameters.AddWithValue("@id", userId);
-                upd.Parameters.AddWithValue("@hash", PasswordHasher.HashPassword(HasherUser, password));
-                upd.Parameters.AddWithValue("@stamp", Guid.NewGuid().ToString("N"));
-                upd.Parameters.AddWithValue("@cstamp", Guid.NewGuid().ToString("N"));
-                upd.ExecuteNonQuery();
+                return;
             }
+
+            existingHash = reader.IsDBNull(0) ? null : reader.GetString(0);
+        }
+
+        if (string.IsNullOrEmpty(existingHash))
+        {
+            using var upd = new NpgsqlCommand("""
+                UPDATE "AspNetUsers"
+                SET "PasswordHash" = @hash,
+                    "SecurityStamp" = @stamp,
+                    "ConcurrencyStamp" = @cstamp
+                WHERE "Id" = @id;
+                """, conn);
+            upd.Parameters.AddWithValue("@id", userId);
+            upd.Parameters.AddWithValue("@hash", PasswordHasher.HashPassword(HasherUser, password));
+            upd.Parameters.AddWithValue("@stamp", Guid.NewGuid().ToString("N"));
+            upd.Parameters.AddWithValue("@cstamp", Guid.NewGuid().ToString("N"));
+            upd.ExecuteNonQuery();
         }
 
         foreach (var role in roles)
