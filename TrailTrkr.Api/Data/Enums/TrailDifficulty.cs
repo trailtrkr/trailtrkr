@@ -5,8 +5,8 @@ namespace TrailTrkr.Api.Data.Enums;
 /// </summary>
 public enum TrailDifficulty
 {
-    Unknown = 0,
-    Easy = 1,
-    Moderate = 2,
-    Hard = 3
+    Easy = 0,
+    Moderate = 1,
+    Hard = 2,
+    Expert = 3
 }

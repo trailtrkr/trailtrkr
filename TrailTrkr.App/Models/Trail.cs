@@ -4,7 +4,8 @@ public enum TrailDifficulty
 {
     Easy,
     Moderate,
-    Hard
+    Hard,
+    Expert
 }
 
 public enum TrailConditionStatus

@@ -45,7 +45,7 @@ public class Trail
     public decimal? LengthMiles { get; set; }
 
     public TrailDifficulty Difficulty { get; set; }
-        = TrailDifficulty.Unknown;
+        = TrailDifficulty.Easy;
 
     // Spatial information
 
