@@ -58,6 +58,9 @@ public partial class RecordReport
         get
         {
             var pt = ResolveLocationPoint();
+            if (pt is null)
+                return "Location unavailable — enable GPS or select a trail";
+
             var ns = pt.Latitude >= 0 ? "N" : "S";
             var ew = pt.Longitude >= 0 ? "E" : "W";
             var source = LocationService.CurrentLocation is not null ? "Live GPS" : "Trailhead fallback";
@@ -282,6 +285,8 @@ public partial class RecordReport
         {
             var (trailDbId, returnUrl) = ResolveSelectedTrailTarget();
             var location = ResolveLocationPoint();
+            if (location is null || !location.IsValid())
+                throw new ArgumentException("Location is unavailable. Enable GPS (tap Refresh GPS) or select a catalog/custom trail.");
             var uploads = _photos
                 .Select(p => new PhotoUploadInput(p.Bytes, p.FileName, p.ContentType))
                 .ToList();
@@ -374,7 +379,7 @@ public partial class RecordReport
         return (null, null);
     }
 
-    private GeoPointDto ResolveLocationPoint()
+    private GeoPointDto? ResolveLocationPoint()
     {
         if (LocationService.CurrentLocation is { } pos)
             return new GeoPointDto(pos.Latitude, pos.Longitude);
@@ -396,7 +401,7 @@ public partial class RecordReport
             }
         }
 
-        return new GeoPointDto(40.4494, -86.9428);
+        return null;
     }
 
     private static string FormatBytes(long bytes) => bytes >= 1024 * 1024
