@@ -32,6 +32,9 @@
             <AuthorizeView Roles="@TrailTrkrRoles.AnalysisAccess">
                 <RadzenPanelMenuItem Text="Analysis overview" Icon="insights" Path="analysis" />
             </AuthorizeView>
+            <AuthorizeView Roles="@TrailTrkrRoles.Admin">
+                <RadzenPanelMenuItem Text="Users" Icon="manage_accounts" Path="admin/users" />
+            </AuthorizeView>
         </RadzenPanelMenu>
     </RadzenSidebar>
     <RadzenBody><div class="rz-p-4">@Body</div></RadzenBody>

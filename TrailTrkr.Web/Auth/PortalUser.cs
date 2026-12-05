@@ -14,7 +14,16 @@ public static class PortalUser
 
     /// <summary>Landing page for the user's role, or sign-in when they have none.</summary>
     public static string HomePath(this ClaimsPrincipal user) =>
-        user.IsInRole(TrailTrkrRoles.Admin) || user.IsInRole(TrailTrkrRoles.Reviewer) ? "/review"
+        user.IsInRole(TrailTrkrRoles.Admin) ? "/admin/users"
+        : user.IsInRole(TrailTrkrRoles.Reviewer) ? "/review"
         : user.IsInRole(TrailTrkrRoles.Scientist) ? "/analysis"
         : "/login";
+
+    /// <summary>How a role is shown in the portal; the SDS calls Scientists "Researchers".</summary>
+    public static string RoleLabel(string role) => role switch
+    {
+        TrailTrkrRoles.Scientist => "Researcher",
+        TrailTrkrRoles.TrailUser => "Trail user",
+        _ => role,
+    };
 }
