@@ -262,6 +262,22 @@ public sealed class TrailApiClient(HttpClient http)
         await EnsureSuccessAsync(response, ct);
     }
 
+    // -------------------------------------------------------------------------
+    // Admin: users & roles (Admin role required)
+    // -------------------------------------------------------------------------
+
+    public async Task<IReadOnlyList<AuthenticatedUserDto>> GetUsersAsync(CancellationToken ct = default) =>
+        await GetRequiredAsync<IReadOnlyList<AuthenticatedUserDto>>("api/v1/admin/users", ct) ?? [];
+
+    /// <summary>Replaces a user's roles and returns the updated user.</summary>
+    public async Task<AuthenticatedUserDto> UpdateUserRolesAsync(Guid userId, UpdateUserRolesRequest request, CancellationToken ct = default)
+    {
+        using var response = await SendRequestAsync(
+            HttpMethod.Put, $"api/v1/admin/users/{userId}/roles", JsonContent.Create(request, options: JsonOptions), ct);
+        await EnsureSuccessAsync(response, ct);
+        return (await response.Content.ReadFromJsonAsync<AuthenticatedUserDto>(JsonOptions, ct))!;
+    }
+
     private static MultipartFormDataContent BuildMultipartForm<T>(T metadata, IReadOnlyList<ApiPhotoPayload> photos)
     {
         var form = new MultipartFormDataContent();
