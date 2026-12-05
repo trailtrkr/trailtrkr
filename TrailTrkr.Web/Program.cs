@@ -1,8 +1,8 @@
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Radzen;
 using TrailTrkr.Shared.Api;
+using TrailTrkr.Web.Auth;
 using TrailTrkr.Web.Components;
-using TrailTrkr.Web.Mock;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -13,13 +13,15 @@ builder.Services.AddRazorComponents()
 // Radzen UI components (data grids, charts, dialogs, notifications).
 builder.Services.AddRadzenComponents();
 
-// Cookie authentication with the real ASP.NET Core authorization model.
-// Sign-in itself is mocked against hardcoded demo accounts.
+// Cookie authentication for the portal. Sign-in checks credentials with
+// TrailTrkr.Api and keeps its access token in the cookie.
 builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
     .AddCookie(options =>
     {
         options.LoginPath = "/login";
         options.AccessDeniedPath = "/access-denied";
+        // Sliding renewal would outlive the API token, so expire with it instead.
+        options.SlidingExpiration = false;
     });
 builder.Services.AddAuthorization();
 builder.Services.AddCascadingAuthenticationState();
@@ -47,8 +49,8 @@ app.UseAuthorization();
 app.UseAntiforgery();
 app.MapStaticAssets();
 
-// Mock sign-in/sign-out form handlers. TrailTrkr.Api is not involved.
-app.MapDemoAuthEndpoints();
+// Sign-in/sign-out form handlers, backed by TrailTrkr.Api.
+app.MapPortalAuthEndpoints();
 
 app.MapRazorComponents<App>()
    .AddInteractiveServerRenderMode();

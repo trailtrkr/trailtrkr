@@ -1,5 +1,5 @@
 @page "/"
-@using System.Security.Claims
+@using TrailTrkr.Web.Auth
 @inject NavigationManager Navigation
 
 @code {
@@ -11,7 +11,6 @@
     protected override async Task OnInitializedAsync()
     {
         var user = (await AuthState).User;
-        var account = DemoAccount.Find(user.FindFirst(ClaimTypes.Email)?.Value);
-        Navigation.NavigateTo(account?.HomePath ?? "/login", replace: true);
+        Navigation.NavigateTo(user.HomePath(), replace: true);
     }
 }
