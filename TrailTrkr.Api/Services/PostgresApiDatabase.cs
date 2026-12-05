@@ -242,6 +242,63 @@ public sealed class PostgresApiDatabase(string connectionString, string mediaSto
         return roles.ToArray();
     }
 
+    /// <summary>Every account with its roles, for user management in the admin portal.</summary>
+    public async Task<IReadOnlyList<AuthenticatedUserDto>> GetUsersAsync(CancellationToken ct)
+    {
+        await using var conn = await OpenConnectionAsync(ct);
+        await using var cmd = new NpgsqlCommand("""
+            SELECT u."Id", u."DisplayName", COALESCE(u."UserName", ''), COALESCE(u."Email", ''), u."CreatedAt",
+                   COALESCE(array_agg(r."Name"::text ORDER BY r."Name") FILTER (WHERE r."Name" IS NOT NULL), '{}'::text[])
+            FROM "AspNetUsers" u
+            LEFT JOIN "AspNetUserRoles" ur ON ur."UserId" = u."Id"
+            LEFT JOIN "AspNetRoles" r ON r."Id" = ur."RoleId"
+            GROUP BY u."Id"
+            ORDER BY u."DisplayName", u."Email";
+            """, conn);
+
+        var users = new List<AuthenticatedUserDto>();
+        await using var r = await cmd.ExecuteReaderAsync(ct);
+        while (await r.ReadAsync(ct))
+        {
+            users.Add(new AuthenticatedUserDto(
+                r.GetGuid(0), r.GetString(1), r.GetString(2), r.GetString(3),
+                r.GetFieldValue<string[]>(5), r.GetFieldValue<DateTime>(4)));
+        }
+        return users;
+    }
+
+    /// <summary>
+    /// Replaces a user's roles in one transaction. Returns false if the user doesn't exist.
+    /// Callers must check the role names against TrailTrkrRoles.All first.
+    /// </summary>
+    public async Task<bool> SetUserRolesAsync(Guid userId, IReadOnlyCollection<string> roles, CancellationToken ct)
+    {
+        await using var conn = await OpenConnectionAsync(ct);
+        await using var tx = await conn.BeginTransactionAsync(ct);
+
+        // Lock the user row so two admins editing the same user can't interleave.
+        await using (var lockUser = new NpgsqlCommand("""SELECT 1 FROM "AspNetUsers" WHERE "Id" = @id FOR UPDATE;""", conn, tx))
+        {
+            lockUser.Parameters.AddWithValue("@id", userId);
+            if (await lockUser.ExecuteScalarAsync(ct) is null)
+                return false;
+        }
+
+        await using (var replace = new NpgsqlCommand("""
+            DELETE FROM "AspNetUserRoles" WHERE "UserId" = @id;
+            INSERT INTO "AspNetUserRoles" ("UserId", "RoleId")
+            SELECT @id, "Id" FROM "AspNetRoles" WHERE "NormalizedName" = ANY(@names);
+            """, conn, tx))
+        {
+            replace.Parameters.AddWithValue("@id", userId);
+            replace.Parameters.AddWithValue("@names", roles.Select(role => role.ToUpperInvariant()).ToArray());
+            await replace.ExecuteNonQueryAsync(ct);
+        }
+
+        await tx.CommitAsync(ct);
+        return true;
+    }
+
     public async Task<IReadOnlyList<TrailContractDto>> GetTrailsAsync(string? query, CancellationToken ct)
     {
         await using var conn = await OpenConnectionAsync(ct);

@@ -348,3 +348,7 @@ public sealed record AuthTokenResponse(
     string AccessToken,
     DateTime ExpiresAtUtc,
     AuthenticatedUserDto User);
+
+/// <summary>The complete set of roles a user should have; replaces their current roles.</summary>
+public sealed record UpdateUserRolesRequest(
+    string[] Roles);
