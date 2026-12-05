@@ -1,0 +1,46 @@
+@inherits ApiComponentBase
+@using TrailTrkr.Web.Auth
+@inject DialogService DialogService
+
+@* Opened from the Users page; closes with the updated user, or null when cancelled. *@
+<RadzenStack Gap="1rem">
+    <RadzenText TextStyle="TextStyle.Body2" class="rz-m-0">
+        Changes apply the next time @Account.DisplayName signs in.
+    </RadzenText>
+    <RadzenCheckBoxList TValue="string" @bind-Value="selected" Orientation="Orientation.Vertical">
+        <Items>
+            @foreach (var role in TrailTrkrRoles.All)
+            {
+                <RadzenCheckBoxListItem TValue="string" Value="@role" Text="@PortalUser.RoleLabel(role)" />
+            }
+        </Items>
+    </RadzenCheckBoxList>
+    @if (ApiError is not null)
+    {
+        <RadzenAlert AlertStyle="AlertStyle.Danger" Variant="Variant.Flat" AllowClose="false" class="rz-m-0">@ApiError</RadzenAlert>
+    }
+    <RadzenStack Orientation="Orientation.Horizontal" JustifyContent="JustifyContent.End" Gap="0.5rem">
+        <RadzenButton Text="Cancel" Variant="Variant.Text" Click="@(() => DialogService.Close(null))" />
+        <RadzenButton Text="Save" IsBusy="@saving" Disabled="@(!selected.Any())" Click="@SaveAsync" />
+    </RadzenStack>
+</RadzenStack>
+
+@code {
+    [Parameter, EditorRequired]
+    public AuthenticatedUserDto Account { get; set; } = default!;
+
+    private IEnumerable<string> selected = [];
+    private bool saving;
+
+    protected override void OnInitialized() => selected = Account.Roles;
+
+    private async Task SaveAsync()
+    {
+        saving = true;
+        var updated = await CallApiAsync(api =>
+            api.UpdateUserRolesAsync(Account.Id, new UpdateUserRolesRequest(selected.ToArray())));
+        saving = false;
+        if (updated is not null)
+            DialogService.Close(updated);
+    }
+}
