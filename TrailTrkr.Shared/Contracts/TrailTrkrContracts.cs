@@ -36,6 +36,11 @@ public static class TrailTrkrRoles
     public const string Admin = "Admin";
 
     public static readonly string[] All = [TrailUser, Reviewer, Scientist, Admin];
+
+    // Comma-separated role lists for [Authorize(Roles = ...)] and AuthorizeView.
+    // Admin may do everything; Reviewer and Scientist keep separate duties.
+    public const string ReviewAccess = Reviewer + "," + Admin;
+    public const string AnalysisAccess = Scientist + "," + Admin;
 }
 
 public static class ReportTypeCodes

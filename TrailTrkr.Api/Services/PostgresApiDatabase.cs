@@ -466,7 +466,8 @@ public sealed class PostgresApiDatabase(string connectionString, string mediaSto
         return new TrailSafetyAssessmentDto(assessmentId, trailId, score, version, assessedAt, factors);
     }
 
-    public async Task<IReadOnlyList<ReportDto>> GetReportsAsync(Guid? trailId, Guid? currentUserId, CancellationToken ct)
+    public async Task<IReadOnlyList<ReportDto>> GetReportsAsync(
+        Guid? trailId, Guid? currentUserId, bool includePrivate, CancellationToken ct)
     {
         await using var conn = await OpenConnectionAsync(ct);
         await using var cmd = new NpgsqlCommand("""
@@ -488,13 +489,14 @@ public sealed class PostgresApiDatabase(string connectionString, string mediaSto
             LEFT JOIN species s ON s.id = w.species_id
             LEFT JOIN trail_condition_reports c ON c.report_id = r.id
             LEFT JOIN condition_types ct ON ct.id = c.condition_type_id
-            WHERE (r.visibility = 0 OR (@uid IS NOT NULL AND r.submitted_by_id = @uid))
+            WHERE (@includePrivate OR r.visibility = 0 OR (@uid IS NOT NULL AND r.submitted_by_id = @uid))
               AND (@trailId IS NULL OR r.trail_id = @trailId)
             ORDER BY r.submitted_at DESC, r.id DESC
             LIMIT 100;
             """, conn);
         cmd.Parameters.Add("@uid", NpgsqlDbType.Uuid).Value = (object?)currentUserId ?? DBNull.Value;
         cmd.Parameters.Add("@trailId", NpgsqlDbType.Uuid).Value = (object?)trailId ?? DBNull.Value;
+        cmd.Parameters.Add("@includePrivate", NpgsqlDbType.Boolean).Value = includePrivate;
 
         var rows = new List<ReportDto>();
         var idSet = new HashSet<Guid>();
