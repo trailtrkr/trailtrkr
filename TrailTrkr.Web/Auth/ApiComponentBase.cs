@@ -24,4 +24,29 @@ public abstract class ApiComponentBase : ComponentBase
         Api.SetBearerToken(user.FindFirst(PortalAuthEndpoints.AccessTokenClaim)?.Value);
         return Api;
     }
+
+    /// <summary>Why the last CallApiAsync failed, worded for the user; null if it succeeded.</summary>
+    protected string? ApiError { get; private set; }
+
+    /// <summary>
+    /// Calls the API as the signed-in user. On failure it returns null and sets
+    /// ApiError instead of throwing, so the page can show the message.
+    /// </summary>
+    protected async Task<T?> CallApiAsync<T>(Func<TrailApiClient, Task<T>> call) where T : class
+    {
+        ApiError = null;
+        try
+        {
+            return await call(await GetApiAsync());
+        }
+        catch (TrailApiException ex)
+        {
+            ApiError = ex.Message;
+        }
+        catch (HttpRequestException)
+        {
+            ApiError = "Can't reach the TrailTrkr service right now. Try again shortly.";
+        }
+        return null;
+    }
 }
