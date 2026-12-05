@@ -16,7 +16,11 @@ public static class DemoAuthEndpoints
             var account = DemoAccount.Find(email);
             if (account is null || string.IsNullOrWhiteSpace(password))
             {
-                return Results.LocalRedirect("/login?error=invalid");
+                // Keep the return URL so a retry still lands on the page the user asked for.
+                var retryUrl = IsLocal(returnUrl)
+                    ? $"/login?error=invalid&ReturnUrl={Uri.EscapeDataString(returnUrl!)}"
+                    : "/login?error=invalid";
+                return Results.LocalRedirect(retryUrl);
             }
             var identity = new ClaimsIdentity(
             [
