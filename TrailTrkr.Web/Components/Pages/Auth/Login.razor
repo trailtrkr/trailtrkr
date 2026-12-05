@@ -3,10 +3,10 @@
 
 <PageTitle>Sign in - TrailTrkr</PageTitle>
 
-@if (Error == "invalid")
+@if (ErrorMessage is not null)
 {
     <RadzenAlert AlertStyle="AlertStyle.Danger" Variant="Variant.Flat" AllowClose="false">
-        That email isn't a demo account, or the password was empty.
+        @ErrorMessage
     </RadzenAlert>
 }
 
@@ -35,4 +35,12 @@
     // The cookie middleware appends ?ReturnUrl= when it redirects to sign in.
     [SupplyParameterFromQuery(Name = "ReturnUrl")]
     public string? ReturnUrl { get; set; }
+
+    private string? ErrorMessage => Error switch
+    {
+        "invalid" => "Incorrect email or password.",
+        "no-access" => "This account doesn't have access to the portal.",
+        "unavailable" => "Can't reach the TrailTrkr service right now. Try again shortly.",
+        _ => null,
+    };
 }
