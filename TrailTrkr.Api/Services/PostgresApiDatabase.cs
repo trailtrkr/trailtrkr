@@ -24,6 +24,7 @@ public sealed class PostgresApiDatabase(string connectionString, string mediaSto
         EnsureSeedAccount(conn, DemoTrailUserId, "explorer@trailtrkr.local", "TrailExplorer123!", TrailTrkrRoles.TrailUser);
         EnsureSeedAccount(conn, Guid.Parse("88888888-8888-8888-8888-888888888801"), "rangers@trailtrkr.local", "ParkAdmin123!", TrailTrkrRoles.Admin, TrailTrkrRoles.Reviewer);
         EnsureSeedAccount(conn, Guid.Parse("88888888-8888-8888-8888-888888888802"), "scientist@trailtrkr.local", "EcologyLab123!", TrailTrkrRoles.Scientist);
+        EnsureSeedAccount(conn, Guid.Parse("88888888-8888-8888-8888-888888888803"), "city@trailtrkr.local", "CityParks123!", TrailTrkrRoles.City);
         EnsureSeedAccount(conn, Guid.Parse("88888888-8888-8888-8888-888888888811"), "maya@trailtrkr.local", "TrailExplorer123!", TrailTrkrRoles.TrailUser);
         EnsureSeedAccount(conn, Guid.Parse("88888888-8888-8888-8888-888888888812"), "alex@trailtrkr.local", "TrailExplorer123!", TrailTrkrRoles.TrailUser);
     }
@@ -310,7 +311,8 @@ public sealed class PostgresApiDatabase(string connectionString, string mediaSto
                    ST_X(t.trailhead) AS lon, ST_Y(t.trailhead) AS lat,
                    ST_AsGeoJSON(t.path) AS path_geojson,
                    t.created_at, t.updated_at,
-                   ts.name, ts.website_url
+                   ts.name, ts.website_url,
+                   t.park_or_region, t.elevation_gain_feet, t.estimated_duration_minutes, t.tags
             FROM trails t
             LEFT JOIN trail_sources ts ON ts.id = t.trail_source_id
             WHERE t.trail_source_id IS NOT NULL
@@ -339,7 +341,8 @@ public sealed class PostgresApiDatabase(string connectionString, string mediaSto
                    ST_X(t.trailhead) AS lon, ST_Y(t.trailhead) AS lat,
                    ST_AsGeoJSON(t.path) AS path_geojson,
                    t.created_at, t.updated_at,
-                   ts.name, ts.website_url
+                   ts.name, ts.website_url,
+                   t.park_or_region, t.elevation_gain_feet, t.estimated_duration_minutes, t.tags
             FROM trails t
             LEFT JOIN trail_sources ts ON ts.id = t.trail_source_id
             WHERE t.id = @id
@@ -980,6 +983,94 @@ public sealed class PostgresApiDatabase(string connectionString, string mediaSto
         await cmd.ExecuteNonQueryAsync(ct);
     }
 
+    /// <summary>Adds an official trail under the city trail source, owned by the account that added it.</summary>
+    public async Task<Guid> CreateCityTrailAsync(Guid ownerUserId, CityTrailRequest req, CancellationToken ct)
+    {
+        var id = Guid.NewGuid();
+        await using var conn = await OpenConnectionAsync(ct);
+        await using var cmd = new NpgsqlCommand("""
+            INSERT INTO trails
+                (id, trail_source_id, external_trail_id, owner_user_id, name, description, park_or_region,
+                 length_miles, difficulty, elevation_gain_feet, estimated_duration_minutes, tags,
+                 trailhead, created_at, updated_at)
+            VALUES
+                (@id, @source, @id::text, @ownerId, @name, @desc, @park,
+                 @len, @diff, @elev, @dur, @tags,
+                 ST_SetSRID(ST_MakePoint(@lon, @lat), 4326), now(), now());
+            """, conn);
+        cmd.Parameters.AddWithValue("@id", id);
+        cmd.Parameters.AddWithValue("@source", TrailSources.City);
+        cmd.Parameters.AddWithValue("@ownerId", ownerUserId);
+        AddCityTrailParameters(cmd, req);
+        await cmd.ExecuteNonQueryAsync(ct);
+        return id;
+    }
+
+    /// <summary>Updates a city trail's details; false when no city trail has this id.</summary>
+    public async Task<bool> UpdateCityTrailAsync(Guid id, CityTrailRequest req, CancellationToken ct)
+    {
+        await using var conn = await OpenConnectionAsync(ct);
+        await using var cmd = new NpgsqlCommand("""
+            UPDATE trails
+            SET name = @name, description = @desc, park_or_region = @park, length_miles = @len,
+                difficulty = @diff, elevation_gain_feet = @elev, estimated_duration_minutes = @dur, tags = @tags,
+                trailhead = ST_SetSRID(ST_MakePoint(@lon, @lat), 4326), updated_at = now()
+            WHERE id = @id AND trail_source_id = @source;
+            """, conn);
+        cmd.Parameters.AddWithValue("@id", id);
+        cmd.Parameters.AddWithValue("@source", TrailSources.City);
+        AddCityTrailParameters(cmd, req);
+        return await cmd.ExecuteNonQueryAsync(ct) > 0;
+    }
+
+    /// <summary>Copies a shared community trail, path included, into the catalog under the city source;
+    /// the hiker keeps theirs. TrailId is null when no shared custom trail has this id.</summary>
+    public async Task<(Guid? TrailId, bool AlreadyInCatalog)> PromoteCommunityTrailAsync(
+        Guid customTrailId, Guid ownerUserId, CancellationToken ct)
+    {
+        var id = Guid.NewGuid();
+        await using var conn = await OpenConnectionAsync(ct);
+        await using var cmd = new NpgsqlCommand("""
+            INSERT INTO trails
+                (id, trail_source_id, external_trail_id, owner_user_id, name, description, park_or_region,
+                 length_miles, difficulty, elevation_gain_feet, estimated_duration_minutes, tags,
+                 trailhead, path, created_at, updated_at)
+            SELECT @id, @source, @externalId, @ownerId, name, description, park_or_region,
+                   length_miles, difficulty, elevation_gain_feet, estimated_duration_minutes, tags,
+                   trailhead, path, now(), now()
+            FROM trails
+            WHERE id = @customId AND trail_source_id IS NULL AND is_shared = TRUE;
+            """, conn);
+        cmd.Parameters.AddWithValue("@id", id);
+        cmd.Parameters.AddWithValue("@source", TrailSources.City);
+        cmd.Parameters.AddWithValue("@externalId", TrailSources.CommunityExternalId(customTrailId));
+        cmd.Parameters.AddWithValue("@ownerId", ownerUserId);
+        cmd.Parameters.AddWithValue("@customId", customTrailId);
+        try
+        {
+            return (await cmd.ExecuteNonQueryAsync(ct) > 0 ? id : null, false);
+        }
+        catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.UniqueViolation)
+        {
+            // ux_trails_source_external_id: this community trail was promoted before.
+            return (null, true);
+        }
+    }
+
+    private static void AddCityTrailParameters(NpgsqlCommand cmd, CityTrailRequest req)
+    {
+        cmd.Parameters.AddWithValue("@name", req.Name.Trim());
+        cmd.Parameters.Add("@desc", NpgsqlDbType.Text).Value = string.IsNullOrWhiteSpace(req.Description) ? DBNull.Value : req.Description.Trim();
+        cmd.Parameters.Add("@park", NpgsqlDbType.Varchar).Value = string.IsNullOrWhiteSpace(req.ParkOrRegion) ? DBNull.Value : req.ParkOrRegion.Trim();
+        cmd.Parameters.Add("@len", NpgsqlDbType.Numeric).Value = (object?)req.LengthMiles ?? DBNull.Value;
+        cmd.Parameters.AddWithValue("@diff", (int)req.Difficulty);
+        cmd.Parameters.Add("@elev", NpgsqlDbType.Integer).Value = (object?)req.ElevationGainFeet ?? DBNull.Value;
+        cmd.Parameters.Add("@dur", NpgsqlDbType.Integer).Value = (object?)req.EstimatedDurationMinutes ?? DBNull.Value;
+        cmd.Parameters.Add("@tags", NpgsqlDbType.Array | NpgsqlDbType.Text).Value = NormalizeTags(req.Tags);
+        cmd.Parameters.AddWithValue("@lon", req.Trailhead.Longitude);
+        cmd.Parameters.AddWithValue("@lat", req.Trailhead.Latitude);
+    }
+
     private static async Task<(bool Found, Guid? OwnerUserId)> GetCustomTrailOwnerAsync(
         NpgsqlConnection conn,
         Guid id,
@@ -1246,13 +1337,14 @@ public sealed class PostgresApiDatabase(string connectionString, string mediaSto
             UpdatedAt: r.GetFieldValue<DateTime>(11))
         {
             Slug = slug,
-            ParkOrRegion = sourceName,
-            ElevationGainFeet = 0,
-            EstimatedDurationMinutes = estimatedMins,
+            // Stored details win; the source name and a pace-based estimate fill gaps.
+            ParkOrRegion = r.IsDBNull(14) ? sourceName : r.GetString(14),
+            ElevationGainFeet = r.IsDBNull(15) ? 0 : r.GetInt32(15),
+            EstimatedDurationMinutes = r.IsDBNull(16) ? estimatedMins : r.GetInt32(16),
             ConditionStatus = conditionStatus,
             Rating = 4.6,
             ReviewCount = 0,
-            Tags = [],
+            Tags = r.GetFieldValue<string[]>(17),
             IsOfficial = sourceId.HasValue,
             IsSaved = false
         };
