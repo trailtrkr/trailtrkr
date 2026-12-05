@@ -32,6 +32,10 @@
             <AuthorizeView Roles="@TrailTrkrRoles.AnalysisAccess">
                 <RadzenPanelMenuItem Text="Analysis overview" Icon="insights" Path="analysis" />
             </AuthorizeView>
+            <AuthorizeView Roles="@TrailTrkrRoles.CityAccess">
+                <RadzenPanelMenuItem Text="Trail catalog" Icon="park" Path="city/trails" />
+                <RadzenPanelMenuItem Text="Community trails" Icon="groups" Path="city/community" />
+            </AuthorizeView>
             <AuthorizeView Roles="@TrailTrkrRoles.Admin">
                 <RadzenPanelMenuItem Text="Users" Icon="manage_accounts" Path="admin/users" />
                 <RadzenPanelMenuItem Text="All reports" Icon="list_alt" Path="admin/reports" />
@@ -47,5 +51,6 @@
     // UI labels follow the SDS: the Scientist role is shown as "Researcher".
     private static string RoleLabel(ClaimsPrincipal user) =>
         user.IsInRole(TrailTrkrRoles.Admin) ? "Admin"
-        : user.IsInRole(TrailTrkrRoles.Scientist) ? "Researcher" : "Reviewer";
+        : user.IsInRole(TrailTrkrRoles.Scientist) ? "Researcher"
+        : user.IsInRole(TrailTrkrRoles.City) ? "City" : "Reviewer";
 }
