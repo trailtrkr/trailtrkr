@@ -1,0 +1,20 @@
+using System.Security.Claims;
+using TrailTrkr.Shared.Contracts;
+
+namespace TrailTrkr.Web.Auth;
+
+/// <summary>Role checks for the signed-in portal user.</summary>
+public static class PortalUser
+{
+    /// <summary>Whether the user holds a staff role that may use the portal.</summary>
+    public static bool IsStaff(this ClaimsPrincipal user) =>
+        user.IsInRole(TrailTrkrRoles.Admin)
+        || user.IsInRole(TrailTrkrRoles.Reviewer)
+        || user.IsInRole(TrailTrkrRoles.Scientist);
+
+    /// <summary>Landing page for the user's role, or sign-in when they have none.</summary>
+    public static string HomePath(this ClaimsPrincipal user) =>
+        user.IsInRole(TrailTrkrRoles.Admin) || user.IsInRole(TrailTrkrRoles.Reviewer) ? "/review"
+        : user.IsInRole(TrailTrkrRoles.Scientist) ? "/analysis"
+        : "/login";
+}
