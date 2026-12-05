@@ -1,16 +1,34 @@
 @page "/profile"
+@implements IDisposable
+@using TrailTrkr.Shared.Api
 @inject ITrailService TrailService
+@inject IReportRepository ReportRepo
+@inject IAuthService AuthService
+@inject ApiServerSettings ApiSettings
 @inject NavigationManager Navigation
 
 <PageTitle>Hiker Profile • TrailTrkr</PageTitle>
 
+@if (!AuthService.IsAuthenticated)
+{
+    <AuthRequiredCard Message="Guest accounts only have read access to nearby trails and the map. Sign in to view your profile and saved history." />
+}
+else
+{
 <section class="mobile-screen">
     <!-- Hiker Header Card -->
     <div class="profile-header-card">
-        <div class="profile-avatar">TT</div>
+        <div class="profile-avatar">@UserInitials</div>
         <div class="profile-meta">
-            <h1>Trail Explorer</h1>
-            <p>Purdue TrailTrkr Mobile Member</p>
+            <h1>@(AuthService.CurrentUser?.DisplayName ?? "Guest Explorer")</h1>
+            @if (AuthService.IsAuthenticated && AuthService.CurrentUser is not null)
+            {
+                <p>@AuthService.CurrentUser.Email • @string.Join(", ", AuthService.CurrentUser.Roles)</p>
+            }
+            else
+            {
+                <p>Not signed in • Sign in as a TrailUser below</p>
+            }
         </div>
     </div>
 
@@ -30,7 +48,7 @@
         </div>
         <div class="stat-tile">
             <span class="stat-tile-label">Field Reports</span>
-            <span class="stat-tile-value">@Reports.Count</span>
+            <span class="stat-tile-value">@_reportCount</span>
         </div>
     </div>
 
@@ -43,7 +61,7 @@
 
         @if (Activities.Count == 0)
         {
-            <p class="muted-text">No recorded hikes yet. Start your first hike from the Record tab!</p>
+            <p class="muted-text">No recorded hikes yet. Start your first hike from the Hike button!</p>
         }
         else
         {
@@ -72,6 +90,102 @@
         }
     </div>
 
+    <!-- TrailUser Account & Authentication -->
+    <div class="content-card">
+        <div class="section-header-row" style="margin-bottom: .45rem;">
+            <h3 style="margin: 0;">Account &amp; Role</h3>
+            @if (AuthService.IsAuthenticated && AuthService.CurrentUser is not null)
+            {
+                <div style="display: flex; gap: .35rem; flex-wrap: wrap;">
+                    @foreach (var role in AuthService.CurrentUser.Roles)
+                    {
+                        <span class="badge-official">@role</span>
+                    }
+                </div>
+            }
+            else
+            {
+                <span class="trail-tag">Guest</span>
+            }
+        </div>
+
+        @if (AuthService.IsAuthenticated && AuthService.CurrentUser is not null)
+        {
+            <p class="muted-text" style="margin-bottom: .75rem;">
+                Signed in as <strong>@AuthService.CurrentUser.DisplayName</strong> (<code>@AuthService.CurrentUser.Email</code>).
+                Reports, bookmarks, custom trails, and hikes are linked to your account.
+            </p>
+            <button type="button" class="btn-secondary-mobile" style="width: 100%;" disabled="@_authBusy" @onclick="LogoutAsync">
+                Sign Out
+            </button>
+        }
+        else
+        {
+            <p class="muted-text" style="margin-bottom: .65rem;">
+                Sign in or create a <strong>TrailUser</strong> account to submit reports, save bookmarks, record hikes, and sync custom trails.
+            </p>
+
+            <div class="detail-actions-row" style="margin-bottom: .75rem;">
+                <button type="button"
+                        class="@(_isRegisterMode ? "btn-secondary-mobile" : "btn-primary-mobile")"
+                        style="flex: 1;"
+                        @onclick="() => SwitchAuthMode(false)">
+                    Sign In
+                </button>
+                <button type="button"
+                        class="@(_isRegisterMode ? "btn-primary-mobile" : "btn-secondary-mobile")"
+                        style="flex: 1;"
+                        @onclick="() => SwitchAuthMode(true)">
+                    Create Account
+                </button>
+            </div>
+
+            @if (_isRegisterMode)
+            {
+                <div class="form-group-mobile">
+                    <label for="auth-name-input">Display Name</label>
+                    <input id="auth-name-input" class="form-input-mobile" @bind="_authDisplayName" placeholder="e.g. Jordan Hiker" />
+                </div>
+            }
+
+            <div class="form-group-mobile">
+                <label for="auth-email-input">Email</label>
+                <input id="auth-email-input" type="email" class="form-input-mobile" @bind="_authEmail" placeholder="you@example.com" />
+            </div>
+
+            <div class="form-group-mobile">
+                <label for="auth-password-input">Password</label>
+                <input id="auth-password-input" type="password" class="form-input-mobile" @bind="_authPassword" placeholder="Minimum 8 characters" />
+            </div>
+
+            @if (_isRegisterMode)
+            {
+                <p class="muted-text" style="font-size: .8rem; margin-bottom: .65rem;">
+                    Mobile registration creates a standard <strong>TrailUser</strong> account.
+                </p>
+            }
+
+            <button type="button" class="btn-primary-mobile" style="width: 100%;" disabled="@_authBusy" @onclick="SubmitAuthAsync">
+                @(_authBusy
+                    ? (_isRegisterMode ? "Creating Account…" : "Signing In…")
+                    : (_isRegisterMode ? "Create TrailUser Account" : "Sign In"))
+            </button>
+
+            <button type="button" class="btn-secondary-mobile" style="width: 100%; margin-top: .5rem;" disabled="@_authBusy" @onclick="LoginDemoAsync">
+                Use Demo TrailUser (explorer@trailtrkr.local)
+            </button>
+        }
+
+        @if (!string.IsNullOrWhiteSpace(_authError))
+        {
+            <p class="capture-error" style="margin-top: .6rem; border-radius: 8px;" role="alert">@_authError</p>
+        }
+        else if (!string.IsNullOrWhiteSpace(_authNotice))
+        {
+            <p class="trail-map-notice" style="margin-top: .6rem; border-radius: 8px;" role="status">@_authNotice</p>
+        }
+    </div>
+
     <!-- App Preferences Boilerplate -->
     <div class="content-card">
         <h3>App Preferences</h3>
@@ -92,12 +206,206 @@
             <input type="checkbox" @bind="TrailService.UseMetricUnits" />
         </label>
     </div>
+
+    <!-- Local-Hosted Mac API Server Connection -->
+    <div class="content-card">
+        <h3>TrailTrkr.Api Server (Shared DB)</h3>
+        <p class="muted-text" style="margin-bottom: .65rem;">
+            Point your phone at your Mac's local IP (e.g. <code>http://192.168.1.X:5024</code>) so mobile and web share the same database.
+        </p>
+
+        <div class="form-group-mobile">
+            <label for="api-url-input">API Base URL</label>
+            <input id="api-url-input" class="form-input-mobile" @bind="_apiBaseUrl" @bind:event="oninput" placeholder="http://192.168.1.X:5024" />
+        </div>
+
+        <button type="button" class="btn-primary-mobile" style="width: 100%;" disabled="@_testingApi" @onclick="SaveAndTestApiAsync">
+            @(_testingApi ? "Testing Connection…" : "Save & Test API Connection")
+        </button>
+
+        @if (!string.IsNullOrWhiteSpace(_apiStatusMessage))
+        {
+            <p class="@(_apiConnected ? "trail-map-notice" : "capture-error")" style="margin-top: .6rem; border-radius: 8px;" role="status">@_apiStatusMessage</p>
+        }
+    </div>
 </section>
+}
 
 @code {
+    private int _reportCount;
+    private string _apiBaseUrl = string.Empty;
+    private string? _apiStatusMessage;
+    private bool _apiConnected;
+    private bool _testingApi;
+
+    private bool _isRegisterMode;
+    private string _authDisplayName = string.Empty;
+    private string _authEmail = string.Empty;
+    private string _authPassword = string.Empty;
+    private string? _authError;
+    private string? _authNotice;
+    private bool _authBusy;
+
     private IReadOnlyList<TrailActivity> Activities => TrailService.GetActivityHistory();
-    private IReadOnlyList<TrailReport> Reports => TrailService.GetAllReports();
 
     private double TotalMiles => Activities.Sum(a => a.DistanceMiles);
     private int TotalElevation => Activities.Sum(a => a.ElevationGainFeet);
+
+    private string UserInitials
+    {
+        get
+        {
+            var name = AuthService.CurrentUser?.DisplayName;
+            if (string.IsNullOrWhiteSpace(name))
+                return "GE";
+            var parts = name.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+            return parts.Length >= 2
+                ? $"{char.ToUpperInvariant(parts[0][0])}{char.ToUpperInvariant(parts[^1][0])}"
+                : name[..Math.Min(2, name.Length)].ToUpperInvariant();
+        }
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        AuthService.OnAuthStateChanged += HandleAuthStateChanged;
+        _apiBaseUrl = ApiSettings.CurrentBaseUrl;
+        await AuthService.InitializeAsync();
+        await TrailService.RefreshAsync();
+        await LoadReportCountAsync();
+    }
+
+    private void HandleAuthStateChanged()
+    {
+        _ = InvokeAsync(async () =>
+        {
+            await TrailService.RefreshAsync();
+            await LoadReportCountAsync();
+            StateHasChanged();
+        });
+    }
+
+    private async Task LoadReportCountAsync()
+    {
+        if (!AuthService.IsAuthenticated)
+        {
+            _reportCount = 0;
+            return;
+        }
+
+        try
+        {
+            var visible = await ReportRepo.GetAllVisibleReportsAsync();
+            _reportCount = visible.Count;
+        }
+        catch
+        {
+            _reportCount = 0;
+        }
+    }
+
+    private void SwitchAuthMode(bool registerMode)
+    {
+        _isRegisterMode = registerMode;
+        _authError = null;
+        _authNotice = null;
+    }
+
+    private async Task SubmitAuthAsync()
+    {
+        if (_authBusy) return;
+        _authBusy = true;
+        _authError = null;
+        _authNotice = null;
+
+        try
+        {
+            var (ok, error) = _isRegisterMode
+                ? await AuthService.RegisterTrailUserAsync(_authEmail, _authDisplayName, _authPassword)
+                : await AuthService.LoginAsync(_authEmail, _authPassword);
+
+            if (ok)
+            {
+                _authPassword = string.Empty;
+                _authNotice = $"Signed in as {AuthService.CurrentUser?.DisplayName} ({string.Join(", ", AuthService.CurrentUser?.Roles ?? [])}).";
+            }
+            else
+            {
+                _authError = error ?? "Authentication failed.";
+            }
+        }
+        finally
+        {
+            _authBusy = false;
+        }
+    }
+
+    private async Task LoginDemoAsync()
+    {
+        if (_authBusy) return;
+        _authBusy = true;
+        _authError = null;
+        _authNotice = null;
+
+        try
+        {
+            var (ok, error) = await AuthService.LoginDemoTrailUserAsync();
+            if (ok)
+                _authNotice = $"Signed in as {AuthService.CurrentUser?.DisplayName} ({string.Join(", ", AuthService.CurrentUser?.Roles ?? [])}).";
+            else
+                _authError = error ?? "Could not sign in with demo account.";
+        }
+        finally
+        {
+            _authBusy = false;
+        }
+    }
+
+    private async Task LogoutAsync()
+    {
+        if (_authBusy) return;
+        _authBusy = true;
+        _authError = null;
+        _authNotice = null;
+        try
+        {
+            await AuthService.LogoutAsync();
+            _authNotice = "Signed out.";
+        }
+        finally
+        {
+            _authBusy = false;
+        }
+    }
+
+    private async Task SaveAndTestApiAsync()
+    {
+        _testingApi = true;
+        _apiStatusMessage = null;
+        StateHasChanged();
+        try
+        {
+            var (ok, message) = await ApiSettings.SaveAndTestAsync(_apiBaseUrl);
+            _apiConnected = ok;
+            _apiStatusMessage = message;
+            if (ok)
+            {
+                await TrailService.RefreshAsync();
+                await LoadReportCountAsync();
+            }
+        }
+        catch (Exception ex)
+        {
+            _apiConnected = false;
+            _apiStatusMessage = ex.Message;
+        }
+        finally
+        {
+            _testingApi = false;
+        }
+    }
+
+    public void Dispose()
+    {
+        AuthService.OnAuthStateChanged -= HandleAuthStateChanged;
+    }
 }

@@ -1,7 +1,58 @@
-<Router AppAssembly="typeof(MauiProgram).Assembly"
-        NotFoundPage="typeof(TrailTrkr.App.Components.Pages.NotFound)">
-    <Found Context="routeData">
-        <RouteView RouteData="routeData" DefaultLayout="typeof(TrailTrkr.App.Components.Layout.MobileLayout)" />
-        <FocusOnNavigate RouteData="routeData" Selector="h1" />
-    </Found>
-</Router>
+@implements IDisposable
+@inject IAuthService AuthService
+
+@if (!AuthService.HasInitialized)
+{
+    <div class="mobile-shell">
+        <header class="mobile-topbar">
+            <div class="brand-group">
+                <span class="brand-logo" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="m8 3 4 8 5-5 5 15H2L8 3z"/>
+                    </svg>
+                </span>
+                <div>
+                    <div class="brand-title">TrailTrkr</div>
+                    <div class="brand-subtitle">Field &amp; Trail Companion</div>
+                </div>
+            </div>
+        </header>
+        <main class="mobile-viewport">
+            <div class="empty-state-card" style="margin-top: 2rem;">
+                <p class="muted-text">Loading TrailTrkr…</p>
+            </div>
+        </main>
+    </div>
+}
+else if (!AuthService.IsAuthenticated && !AuthService.IsGuestMode)
+{
+    <LoginGateScreen />
+}
+else
+{
+    <Router AppAssembly="typeof(MauiProgram).Assembly"
+            NotFoundPage="typeof(TrailTrkr.App.Components.Pages.NotFound)">
+        <Found Context="routeData">
+            <RouteView RouteData="routeData" DefaultLayout="typeof(TrailTrkr.App.Components.Layout.MobileLayout)" />
+            <FocusOnNavigate RouteData="routeData" Selector="h1" />
+        </Found>
+    </Router>
+}
+
+@code {
+    protected override async Task OnInitializedAsync()
+    {
+        AuthService.OnAuthStateChanged += HandleAuthStateChanged;
+        await AuthService.InitializeAsync();
+    }
+
+    private void HandleAuthStateChanged()
+    {
+        InvokeAsync(StateHasChanged);
+    }
+
+    public void Dispose()
+    {
+        AuthService.OnAuthStateChanged -= HandleAuthStateChanged;
+    }
+}

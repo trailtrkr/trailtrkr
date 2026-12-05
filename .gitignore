@@ -106,6 +106,17 @@ appsettings.*.local.json
 .env.local
 secrets.json
 
+# Database certificates / private keys
+*.pem
+*.key
+*.crt
+*.cer
+.aspnet/
+
+# Local database certificate directories / archives
+certs/
+WrightCerts.zip
+
 # OS files
 .DS_Store
 Thumbs.db

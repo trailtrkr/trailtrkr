@@ -1,23 +1,101 @@
+using System.Text;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.IdentityModel.Tokens;
+using TrailTrkr.Api.Data;
+using TrailTrkr.Api.Identity;
+using TrailTrkr.Api.Services;
+
 var builder = WebApplication.CreateBuilder(args);
 
-// Add services to the container.
-
 builder.Services.AddControllers();
-// Learn more about configuring OpenAPI at https://aka.ms/aspnet/openapi
 builder.Services.AddOpenApi();
+builder.Services.AddCors(options =>
+{
+    options.AddDefaultPolicy(policy =>
+        policy.AllowAnyOrigin().AllowAnyMethod().AllowAnyHeader());
+});
+
+var postgresConn = DatabaseConfiguration.GetRequiredConnectionString(builder.Configuration);
+
+var mediaRoot = builder.Configuration["MediaStorageRoot"]
+    ?? Path.Combine(builder.Environment.ContentRootPath, "media-store");
+
+// Register the PostgreSQL/PostGIS EF Core database context and ASP.NET Core Identity services.
+builder.Services.ConfigureTrailtrkrDatabase(builder.Configuration);
+builder.Services.ConfigureTrailtrkrIdentity();
+
+var dataProtection = builder.Services.AddDataProtection()
+    .SetApplicationName("TrailTrkr.Api");
+var dpKeysPath = builder.Configuration["DataProtection:KeysPath"];
+if (!string.IsNullOrWhiteSpace(dpKeysPath))
+{
+    dataProtection.PersistKeysToFileSystem(new DirectoryInfo(dpKeysPath));
+}
+
+builder.Services.AddSingleton(_ => new PostgresApiDatabase(postgresConn, mediaRoot));
+builder.Services.AddSingleton<JwtTokenService>();
+
+var issuer = builder.Configuration["Jwt:Issuer"] ?? "TrailTrkr.Api";
+var audience = builder.Configuration["Jwt:Audience"] ?? "TrailTrkr.Clients";
+var signingKey = builder.Configuration["Jwt:SigningKey"]
+    ?? throw new InvalidOperationException("Jwt:SigningKey is not configured.");
+
+builder.Services.AddAuthentication(options =>
+{
+    options.DefaultAuthenticateScheme = JwtBearerDefaults.AuthenticationScheme;
+    options.DefaultChallengeScheme = JwtBearerDefaults.AuthenticationScheme;
+    options.DefaultScheme = JwtBearerDefaults.AuthenticationScheme;
+})
+    .AddJwtBearer(options =>
+    {
+        options.TokenValidationParameters = new TokenValidationParameters
+        {
+            ValidateIssuer = true,
+            ValidIssuer = issuer,
+            ValidateAudience = true,
+            ValidAudience = audience,
+            ValidateIssuerSigningKey = true,
+            IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(signingKey)),
+            ValidateLifetime = true,
+            ClockSkew = TimeSpan.FromMinutes(1)
+        };
+    })
+    .AddIdentityCookies();
+
+builder.Services.AddAuthorization();
+
+// Register controlled domain reference data initialization.
+builder.Services.AddScoped<ReferenceDataInitializer>();
 
 var app = builder.Build();
 
-// Configure the HTTP request pipeline.
+using (var scope = app.Services.CreateScope())
+{
+    var dbContext = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+    await dbContext.Database.MigrateAsync();
+
+    PostgresSchemaInitializer.EnsureInitialized(postgresConn, builder.Environment.ContentRootPath);
+
+    var roleInitializer = scope.ServiceProvider.GetRequiredService<RoleInitializer>();
+    await roleInitializer.InitializeAsync();
+}
+
+app.Services.GetRequiredService<PostgresApiDatabase>().EnsureAuthUsersSeeded();
+
 if (app.Environment.IsDevelopment())
 {
     app.MapOpenApi();
 }
+else
+{
+    app.UseHttpsRedirection();
+}
 
-app.UseHttpsRedirection();
-
+app.UseCors();
+app.UseAuthentication();
 app.UseAuthorization();
-
 app.MapControllers();
-
-app.Run();
+await app.RunAsync();

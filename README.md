@@ -34,6 +34,14 @@
         - Apple development is tricker to setup than Android, I can assist anytime. 
     - Note: Once the app is installed, and you're done debugging, you can unplug your phone and still use the app on your phone. 
 
+## Mobile trail map
+
+Set `publicAccessToken` in `TrailTrkr.App/wwwroot/mapbox-config.js` to your Mapbox public token (`pk.…`), then rebuild **TrailTrkr.App**. Mapbox GL JS and the Outdoors basemap load over the internet. A token with URL restrictions must allow requests from the app’s WebView.
+
+Open **Map → Draw trail**, tap two or more waypoints, enter a name, and choose **Save trail**. Segments connect the points you tap. Use **Undo point** to correct a segment. **Saved → Custom trails** reopens the route and fits the map to its extent. A catalog trail’s detail page opens the map at its trailhead.
+
+The mobile app loads and saves custom trails through `ApiCustomTrailStore` and the TrailTrkr.Api PostgreSQL backend. `ICustomTrailStore` remains the persistence boundary for alternate implementations.
+
 ## Proposed Branching Strategy, modify as needed
 - Keep main clean
 	- Only merge via PR Features & Bugfixes into main

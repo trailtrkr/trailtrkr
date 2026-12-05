@@ -1,0 +1,34 @@
+@inject IAuthService AuthService
+@inject NavigationManager Navigation
+
+<section class="mobile-screen">
+    <div class="empty-state-card">
+        <h3>Sign In Required</h3>
+        <p>@Message</p>
+        <div class="detail-actions-row" style="margin-top: .75rem; justify-content: center;">
+            <button type="button" class="btn-primary-mobile" @onclick="GoToSignIn">
+                Sign In / Create Account
+            </button>
+        </div>
+        <div class="detail-actions-row" style="margin-top: .5rem; justify-content: center;">
+            <button type="button" class="btn-secondary-mobile" @onclick='() => Navigation.NavigateTo("/")'>
+                Nearby Trails
+            </button>
+            <button type="button" class="btn-secondary-mobile" @onclick='() => Navigation.NavigateTo("/map")'>
+                Trail Map
+            </button>
+        </div>
+    </div>
+</section>
+
+@code {
+    [Parameter]
+    public string Message { get; set; } =
+        "Guest accounts have read-only access to nearby trails and the map. Sign in with a TrailUser account to record, create trails, or save.";
+
+    private void GoToSignIn()
+    {
+        Navigation.NavigateTo("/");
+        AuthService.ExitGuestMode();
+    }
+}
