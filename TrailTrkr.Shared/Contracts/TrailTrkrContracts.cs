@@ -34,13 +34,24 @@ public static class TrailTrkrRoles
     public const string Reviewer = "Reviewer";
     public const string Scientist = "Scientist";
     public const string Admin = "Admin";
+    public const string City = "City";
 
-    public static readonly string[] All = [TrailUser, Reviewer, Scientist, Admin];
+    public static readonly string[] All = [TrailUser, Reviewer, Scientist, Admin, City];
 
     // Comma-separated role lists for [Authorize(Roles = ...)] and AuthorizeView.
     // Admin may do everything; Reviewer and Scientist keep separate duties.
     public const string ReviewAccess = Reviewer + "," + Admin;
     public const string AnalysisAccess = Scientist + "," + Admin;
+    public const string CityAccess = City + "," + Admin;
+}
+
+/// <summary>The trail source that City accounts publish official trails under (seeded).</summary>
+public static class TrailSources
+{
+    public static readonly Guid City = Guid.Parse("12000000-0000-0000-0000-000000000002");
+
+    /// <summary>External id of the catalog copy of a promoted community trail, so it is promoted only once.</summary>
+    public static string CommunityExternalId(Guid customTrailId) => $"community-{customTrailId:D}";
 }
 
 public static class ReportTypeCodes
@@ -315,6 +326,18 @@ public sealed record UpdateCustomTrailRequest(
     int? ElevationGainFeet,
     int? EstimatedDurationMinutes,
     string[] Tags);
+
+/// <summary>Details a City account enters for an official trail. The catalog shows the trailhead; a path is optional.</summary>
+public sealed record CityTrailRequest(
+    string Name,
+    string? Description,
+    string? ParkOrRegion,
+    TrailDifficultyLevel Difficulty,
+    decimal? LengthMiles,
+    int? ElevationGainFeet,
+    int? EstimatedDurationMinutes,
+    GeoPointDto Trailhead,
+    string[]? Tags = null);
 
 public sealed record HikeActivityDto(
     string Id,
