@@ -1,18 +1,6 @@
+using TrailTrkr.Shared.Contracts;
+
 namespace TrailTrkr.Web.Mock;
-
-/// <summary>
-/// Portal role names. These match ApplicationRoles in TrailTrkr.Api.
-/// </summary>
-public static class PortalRoles
-{
-    public const string Reviewer = "Reviewer";
-    public const string Scientist = "Scientist";
-    public const string Admin = "Admin";
-
-    // Comma-separated role lists for [Authorize] and AuthorizeView.
-    public const string ReviewAccess = Reviewer + "," + Admin;
-    public const string AnalysisAccess = Scientist + "," + Admin;
-}
 
 /// <summary>
 /// Hardcoded demo accounts for the portal mockup. No passwords are
@@ -23,9 +11,9 @@ public sealed record DemoAccount(string Email, string DisplayName, string Role)
 {
     public static IReadOnlyList<DemoAccount> All { get; } =
     [
-        new("reviewer@trailtrkr.test", "Demo Reviewer", PortalRoles.Reviewer),
-        new("researcher@trailtrkr.test", "Demo Researcher", PortalRoles.Scientist),
-        new("admin@trailtrkr.test", "Demo Admin", PortalRoles.Admin),
+        new("reviewer@trailtrkr.test", "Demo Reviewer", TrailTrkrRoles.Reviewer),
+        new("researcher@trailtrkr.test", "Demo Researcher", TrailTrkrRoles.Scientist),
+        new("admin@trailtrkr.test", "Demo Admin", TrailTrkrRoles.Admin),
     ];
 
     public static DemoAccount? Find(string? email) =>
@@ -34,5 +22,5 @@ public sealed record DemoAccount(string Email, string DisplayName, string Role)
 
     /// <summary>Landing page for this account's role.</summary>
     public string HomePath =>
-        Role == PortalRoles.Scientist ? "/analysis" : "/review";
+        Role == TrailTrkrRoles.Scientist ? "/analysis" : "/review";
 }

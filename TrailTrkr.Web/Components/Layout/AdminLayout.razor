@@ -26,10 +26,10 @@
     <RadzenSidebar @bind-Expanded="sidebarExpanded">
         @* Only links the signed-in role may use are shown (SDS 6.2.2). *@
         <RadzenPanelMenu>
-            <AuthorizeView Roles="@PortalRoles.ReviewAccess">
+            <AuthorizeView Roles="@TrailTrkrRoles.ReviewAccess">
                 <RadzenPanelMenuItem Text="Review queue" Icon="fact_check" Path="review" />
             </AuthorizeView>
-            <AuthorizeView Roles="@PortalRoles.AnalysisAccess">
+            <AuthorizeView Roles="@TrailTrkrRoles.AnalysisAccess">
                 <RadzenPanelMenuItem Text="Analysis overview" Icon="insights" Path="analysis" />
             </AuthorizeView>
         </RadzenPanelMenu>
@@ -42,6 +42,6 @@
 
     // UI labels follow the SDS: the Scientist role is shown as "Researcher".
     private static string RoleLabel(ClaimsPrincipal user) =>
-        user.IsInRole(PortalRoles.Admin) ? "Admin"
-        : user.IsInRole(PortalRoles.Scientist) ? "Researcher" : "Reviewer";
+        user.IsInRole(TrailTrkrRoles.Admin) ? "Admin"
+        : user.IsInRole(TrailTrkrRoles.Scientist) ? "Researcher" : "Reviewer";
 }
