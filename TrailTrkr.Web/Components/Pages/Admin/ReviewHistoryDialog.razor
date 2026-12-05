@@ -1,0 +1,43 @@
+@inherits ApiComponentBase
+@using TrailTrkr.Web.Auth
+
+@* Opened from the Reports page to show every review decision on one report, oldest first. *@
+@if (ApiError is not null)
+{
+    <RadzenAlert AlertStyle="AlertStyle.Danger" Variant="Variant.Flat" AllowClose="false">@ApiError</RadzenAlert>
+}
+else if (Report.Reviews.Count == 0)
+{
+    <RadzenText TextStyle="TextStyle.Body1">No one has reviewed this report yet.</RadzenText>
+}
+else
+{
+    <RadzenDataList Data="@Report.Reviews.OrderBy(review => review.ReviewSequence)" TItem="ReportReviewDto">
+        <Template Context="review">
+            <RadzenText TextStyle="TextStyle.Subtitle2" class="rz-m-0">
+                @StatusName(review.PreviousStatusId) → @StatusName(review.NewStatusId)
+            </RadzenText>
+            <RadzenText TextStyle="TextStyle.Caption" class="rz-m-0">
+                @(review.ReviewerDisplayName ?? "Unknown reviewer"), @review.ReviewedAt.ToString("g")
+            </RadzenText>
+            @if (!string.IsNullOrWhiteSpace(review.Comments))
+            {
+                <RadzenText TextStyle="TextStyle.Body2" class="rz-mt-2 rz-mb-0">@review.Comments</RadzenText>
+            }
+        </Template>
+    </RadzenDataList>
+}
+
+@code {
+    [Parameter, EditorRequired]
+    public ReportDto Report { get; set; } = default!;
+
+    // Reviews store status ids; the API's status list supplies their names.
+    private IReadOnlyList<ReportStatusDto> statuses = [];
+
+    protected override async Task OnInitializedAsync() =>
+        statuses = await CallApiAsync(api => api.GetReportStatusesAsync()) ?? [];
+
+    private string StatusName(Guid statusId) =>
+        statuses.FirstOrDefault(status => status.Id == statusId)?.Name ?? "Unknown status";
+}
