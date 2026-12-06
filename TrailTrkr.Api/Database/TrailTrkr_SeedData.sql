@@ -31,20 +31,20 @@ ON CONFLICT DO NOTHING;
 
 INSERT INTO trail_sources (id, name, website_url) VALUES
     ('12000000-0000-0000-0000-000000000001', 'Indiana DNR & Purdue Parks', 'https://www.in.gov/dnr/')
-ON CONFLICT (id) DO NOTHING;
+ON CONFLICT DO NOTHING;
 
 INSERT INTO report_types (id, code, name, description) VALUES
     ('20000000-0000-0000-0000-000000000001', 'WILDLIFE_OBSERVATION', 'Flora, Fauna & Nature Discovery',
      'Sightings of wildlife, wildflowers, fungi, invasive plants, or sensitive species.'),
     ('20000000-0000-0000-0000-000000000002', 'TRAIL_CONDITION', 'Trail Break, Weather & Landscape',
      'Trail breaks, obstructions, flooding, erosion, weird weather, or landscape phenomena.')
-ON CONFLICT (id) DO NOTHING;
+ON CONFLICT DO NOTHING;
 
 INSERT INTO report_statuses (id, code, name, description) VALUES
     ('30000000-0000-0000-0000-000000000001', 'UNREVIEWED', 'Unreviewed', 'Awaiting reviewer confirmation.'),
     ('30000000-0000-0000-0000-000000000002', 'VERIFIED', 'Verified', 'Confirmed by a trail reviewer.'),
     ('30000000-0000-0000-0000-000000000003', 'REJECTED', 'Rejected', 'Marked inaccurate or out of date.')
-ON CONFLICT (id) DO NOTHING;
+ON CONFLICT DO NOTHING;
 
 INSERT INTO condition_types (id, code, name, description) VALUES
     ('40000000-0000-0000-0000-000000000001', 'OBSTRUCTION', 'Trail Break / Obstruction', 'Downed trees, washouts, or blocked path.'),
@@ -54,7 +54,7 @@ INSERT INTO condition_types (id, code, name, description) VALUES
     ('40000000-0000-0000-0000-000000000005', 'INFRASTRUCTURE_DAMAGE', 'Bridge / Sign Damage', 'Broken footbridge, missing blaze, or damaged railing.'),
     ('40000000-0000-0000-0000-000000000006', 'HAZARDOUS_CONDITION', 'Weird Weather / Hazard', 'Microclimate fog, lightning damage, frost flowers, or severe wind.'),
     ('40000000-0000-0000-0000-000000000007', 'OTHER', 'Landscape Phenomenon / Other', 'Unusual rock formations, sinkholes, ice formations, or other sights.')
-ON CONFLICT (id) DO NOTHING;
+ON CONFLICT DO NOTHING;
 
 INSERT INTO species (id, scientific_name, common_name, taxonomic_group, description, created_at, updated_at) VALUES
     ('50000000-0000-0000-0000-000000000001', 'Odocoileus virginianus', 'White-tailed deer', 'Fauna • Mammal', 'Common woodland deer active near dawn and dusk.', '2026-11-15T12:00:00Z', '2026-11-15T12:00:00Z'),
@@ -66,7 +66,7 @@ INSERT INTO species (id, scientific_name, common_name, taxonomic_group, descript
     ('50000000-0000-0000-0000-000000000007', 'Alliaria petiolata', 'Garlic mustard', 'Flora • Invasive Plant', 'Aggressive invasive woodland herb that crowds out native wildflowers.', '2026-11-15T12:00:00Z', '2026-11-15T12:00:00Z'),
     ('50000000-0000-0000-0000-000000000008', 'Morchella americana', 'Yellow morel mushroom', 'Fungi', 'Distinctive honeycomb-capped spring mushroom near dead elms and ashes.', '2026-11-15T12:00:00Z', '2026-11-15T12:00:00Z'),
     ('50000000-0000-0000-0000-000000000009', 'Danaus plexippus', 'Monarch butterfly', 'Fauna • Insect', 'Migratory pollinator dependent on native milkweed habitats.', '2026-11-15T12:00:00Z', '2026-11-15T12:00:00Z')
-ON CONFLICT (id) DO NOTHING;
+ON CONFLICT DO NOTHING;
 
 INSERT INTO trails (id, trail_source_id, external_trail_id, name, description, length_miles, difficulty, trailhead, path, created_at, updated_at) VALUES
     ('11111111-1111-1111-1111-111111111101', '12000000-0000-0000-0000-000000000001', 'eagle-creek-ridge',
@@ -104,20 +104,20 @@ INSERT INTO trails (id, trail_source_id, external_trail_id, name, description, l
      ST_SetSRID(ST_MakePoint(-86.2451, 39.1583), 4326),
      ST_GeomFromText('LINESTRING(-86.2451 39.1583, -86.2432 39.1604, -86.2398 39.1597, -86.2406 39.1566, -86.2438 39.1569, -86.2451 39.1583)', 4326),
      '2026-11-15T12:00:00Z', '2026-11-15T12:00:00Z')
-ON CONFLICT (id) DO NOTHING;
+ON CONFLICT DO NOTHING;
 
 INSERT INTO safety_factors (id, code, name, description, default_weight, is_enabled, created_at, updated_at) VALUES
     ('60000000-0000-0000-0000-000000000001', 'SURFACE_CONDITION', 'Surface & Mud', 'Recent surface damage, mud, or ice reports.', 0.350000, TRUE, '2026-11-15T12:00:00Z', '2026-11-15T12:00:00Z'),
     ('60000000-0000-0000-0000-000000000002', 'WATER_CROSSING', 'Flooding & Creeks', 'Flooding and creek crossing advisories.', 0.350000, TRUE, '2026-11-15T12:00:00Z', '2026-11-15T12:00:00Z'),
     ('60000000-0000-0000-0000-000000000003', 'INFRASTRUCTURE', 'Bridges & Obstructions', 'Downed trees and trail infrastructure status.', 0.300000, TRUE, '2026-11-15T12:00:00Z', '2026-11-15T12:00:00Z')
-ON CONFLICT (id) DO NOTHING;
+ON CONFLICT DO NOTHING;
 
 INSERT INTO trail_safety_assessments (id, trail_id, score, algorithm_version, assessed_at) VALUES
     ('71000000-0000-0000-0000-000000000001', '11111111-1111-1111-1111-111111111101', 0.910000, 'trail-safety-v1.2', NOW() - INTERVAL '3 hours'),
     ('71000000-0000-0000-0000-000000000002', '11111111-1111-1111-1111-111111111102', 0.640000, 'trail-safety-v1.2', NOW() - INTERVAL '3 hours'),
     ('71000000-0000-0000-0000-000000000003', '11111111-1111-1111-1111-111111111103', 0.960000, 'trail-safety-v1.2', NOW() - INTERVAL '3 hours'),
     ('71000000-0000-0000-0000-000000000004', '11111111-1111-1111-1111-111111111104', 0.880000, 'trail-safety-v1.2', NOW() - INTERVAL '3 hours')
-ON CONFLICT (id) DO NOTHING;
+ON CONFLICT DO NOTHING;
 
 INSERT INTO trail_safety_assessment_factors (assessment_id, safety_factor_id, factor_value, weight_used, contribution) VALUES
     ('71000000-0000-0000-0000-000000000001', '60000000-0000-0000-0000-000000000001', 0.920000, 0.350000, 0.322000),
