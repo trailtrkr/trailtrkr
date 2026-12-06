@@ -10,7 +10,7 @@ namespace TrailTrkr.Api.Services;
 /// <summary>
 /// PostgreSQL + PostGIS database service aligned strictly with TrailTrkr_InitialSchema.sql.
 /// </summary>
-public sealed class PostgresApiDatabase(string connectionString, string mediaStorageRoot)
+public sealed class PostgresApiDatabase(string connectionString, IMediaStore mediaStore)
 {
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
     private static readonly PasswordHasher<object> PasswordHasher = new();
@@ -710,10 +710,20 @@ public sealed class PostgresApiDatabase(string connectionString, string mediaSto
             await cmd.ExecuteNonQueryAsync(ct);
         }
 
-        if (photos is { Count: > 0 })
-            await SaveMediaRowsAsync(conn, tx, reportId, photos, now, ct);
-
-        await tx.CommitAsync(ct);
+        // Photos are stored before the commit, so they are removed again if the report isn't saved.
+        var savedKeys = new List<string>();
+        try
+        {
+            if (photos is { Count: > 0 })
+                await SaveMediaRowsAsync(conn, tx, submitterId, reportId, photos, now, savedKeys, ct);
+            await tx.CommitAsync(ct);
+        }
+        catch
+        {
+            foreach (var key in savedKeys)
+                await mediaStore.DeleteAsync(key, CancellationToken.None);
+            throw;
+        }
         return new ReportSubmissionResult(reportId, statusId, ReportStatusCodes.Unreviewed, 1);
     }
 
@@ -829,7 +839,7 @@ public sealed class PostgresApiDatabase(string connectionString, string mediaSto
         cmd.Parameters.AddWithValue("@id", mediaId);
         await using var r = await cmd.ExecuteReaderAsync(ct);
         if (!await r.ReadAsync(ct)) return null;
-        return ReadMediaFile(r.GetString(0), r.GetString(1));
+        return await ReadMediaAsync(r.GetString(0), r.GetString(1), ct);
     }
 
     public async Task<(byte[] Data, string ContentType)?> GetMediaBlobByKeyAsync(string objectKey, CancellationToken ct)
@@ -839,7 +849,7 @@ public sealed class PostgresApiDatabase(string connectionString, string mediaSto
         cmd.Parameters.AddWithValue("@k", objectKey);
         await using var r = await cmd.ExecuteReaderAsync(ct);
         if (!await r.ReadAsync(ct)) return null;
-        return ReadMediaFile(r.GetString(0), r.GetString(1));
+        return await ReadMediaAsync(r.GetString(0), r.GetString(1), ct);
     }
 
     public async Task<IReadOnlyList<CustomTrailContractDto>> GetCustomTrailsAsync(Guid? callerUserId, CancellationToken ct)
@@ -1262,22 +1272,22 @@ public sealed class PostgresApiDatabase(string connectionString, string mediaSto
     }
 
     private async Task SaveMediaRowsAsync(
-        NpgsqlConnection conn, NpgsqlTransaction tx, Guid observationReportId,
-        IReadOnlyList<(byte[] Bytes, string? FileName, string ContentType)> photos, DateTime now, CancellationToken ct)
+        NpgsqlConnection conn, NpgsqlTransaction tx, Guid submitterId, Guid observationReportId,
+        IReadOnlyList<(byte[] Bytes, string? FileName, string ContentType)> photos, DateTime now,
+        List<string> savedKeys, CancellationToken ct)
     {
-        Directory.CreateDirectory(mediaStorageRoot);
         foreach (var (bytes, fileName, contentType) in photos)
         {
             if (bytes.Length == 0) continue;
             var mediaId = Guid.NewGuid();
             var ext = Path.GetExtension(fileName);
             if (string.IsNullOrWhiteSpace(ext) || ext.Length > 10) ext = ".jpg";
-            var key = $"uploads/{observationReportId:D}/{mediaId:N}{ext.ToLowerInvariant()}";
+            // The user's id, not their email, so the path can't reveal who sent an anonymous report.
+            var key = $"user/{submitterId:D}/report/{observationReportId:D}/{mediaId:N}{ext.ToLowerInvariant()}";
             var mime = string.IsNullOrWhiteSpace(contentType) ? "image/jpeg" : contentType.Trim();
 
-            var diskPath = ResolveSafeMediaPath(key);
-            Directory.CreateDirectory(Path.GetDirectoryName(diskPath)!);
-            await File.WriteAllBytesAsync(diskPath, bytes, ct);
+            await mediaStore.SaveAsync(key, bytes, mime, ct);
+            savedKeys.Add(key);
 
             await using var mcmd = new NpgsqlCommand("""
                 INSERT INTO observation_media
@@ -1296,20 +1306,8 @@ public sealed class PostgresApiDatabase(string connectionString, string mediaSto
         }
     }
 
-    private (byte[] Data, string ContentType)? ReadMediaFile(string objectKey, string contentType)
-    {
-        var diskPath = ResolveSafeMediaPath(objectKey);
-        return File.Exists(diskPath) ? (File.ReadAllBytes(diskPath), contentType) : null;
-    }
-
-    private string ResolveSafeMediaPath(string objectKey)
-    {
-        var fullRoot = Path.GetFullPath(mediaStorageRoot);
-        var combined = Path.GetFullPath(Path.Combine(fullRoot, objectKey.Replace('/', Path.DirectorySeparatorChar)));
-        if (!combined.StartsWith(fullRoot, StringComparison.Ordinal))
-            throw new InvalidOperationException("Invalid media object key.");
-        return combined;
-    }
+    private async Task<(byte[] Data, string ContentType)?> ReadMediaAsync(string objectKey, string contentType, CancellationToken ct) =>
+        await mediaStore.ReadAsync(objectKey, ct) is { } data ? (data, contentType) : null;
 
     private static async Task<Guid> GetRefIdAsync(NpgsqlConnection conn, string table, string code, CancellationToken ct)
     {

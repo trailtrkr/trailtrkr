@@ -42,6 +42,16 @@
             <Template Context="report">@ReportText.Label(report.ReportStatusCode)</Template>
         </RadzenDataGridColumn>
         <RadzenDataGridColumn Property="@nameof(ReportDto.Visibility)" Title="Visibility" />
+        <RadzenDataGridColumn Title="Photos" Width="110px" Sortable="false">
+            <Template Context="report">
+                @if (report.WildlifeObservation?.Media is { Count: > 0 } photos)
+                {
+                    <RadzenButton Text="@photos.Count.ToString()" Icon="photo_library" Size="ButtonSize.Small" Variant="Variant.Text"
+                                  Click="@(() => DialogService.OpenAsync<ReportPhotos>("Photos",
+                                      new() { [nameof(ReportPhotos.Media)] = photos }, new DialogOptions { Width = "640px" }))" />
+                }
+            </Template>
+        </RadzenDataGridColumn>
         <RadzenDataGridColumn Width="120px" Sortable="false">
             <Template Context="report">
                 <RadzenButton Text="History" Icon="history" Size="ButtonSize.Small" Variant="Variant.Text"

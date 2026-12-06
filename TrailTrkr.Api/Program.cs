@@ -1,4 +1,5 @@
 using System.Text;
+using Google.Cloud.Storage.V1;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Identity;
@@ -35,7 +36,12 @@ if (!string.IsNullOrWhiteSpace(dpKeysPath))
     dataProtection.PersistKeysToFileSystem(new DirectoryInfo(dpKeysPath));
 }
 
-builder.Services.AddSingleton(_ => new PostgresApiDatabase(postgresConn, mediaRoot));
+// Photos go to the Google Cloud bucket named by MediaStorage:Bucket in appsettings.json; left blank, they go to local disk.
+var mediaBucket = builder.Configuration["MediaStorage:Bucket"];
+builder.Services.AddSingleton<IMediaStore>(_ => string.IsNullOrWhiteSpace(mediaBucket)
+    ? new LocalDiskMediaStore(mediaRoot)
+    : new GcsMediaStore(StorageClient.Create(), mediaBucket));
+builder.Services.AddSingleton(services => new PostgresApiDatabase(postgresConn, services.GetRequiredService<IMediaStore>()));
 builder.Services.AddSingleton<JwtTokenService>();
 
 var issuer = builder.Configuration["Jwt:Issuer"] ?? "TrailTrkr.Api";

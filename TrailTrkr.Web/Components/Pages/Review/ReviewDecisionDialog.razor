@@ -13,6 +13,7 @@
             Submitted @Report.SubmittedAt.ToString("g") at @Report.Location.Latitude.ToString("0.0000"), @Report.Location.Longitude.ToString("0.0000")
         </RadzenText>
     </RadzenStack>
+    <ReportPhotos Media="@(Report.WildlifeObservation?.Media ?? [])" />
     <RadzenRadioButtonList TValue="Guid?" @bind-Value="newStatusId" Orientation="Orientation.Horizontal">
         <Items>
             @foreach (var status in decisions)
