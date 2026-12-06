@@ -10,7 +10,9 @@ RUN dotnet restore TrailTrkr.Web/TrailTrkr.Web.csproj
 
 COPY TrailTrkr.Shared/ TrailTrkr.Shared/
 COPY TrailTrkr.Web/ TrailTrkr.Web/
-RUN dotnet publish TrailTrkr.Web/TrailTrkr.Web.csproj -c Release -o /app --no-restore
+# Restore again now that the .razor files are here: only then does the SDK add the package
+# that holds _framework/blazor.web.js. Without it the portal loads but nothing is clickable.
+RUN dotnet publish TrailTrkr.Web/TrailTrkr.Web.csproj -c Release -o /app
 
 FROM mcr.microsoft.com/dotnet/aspnet:10.0
 WORKDIR /app
