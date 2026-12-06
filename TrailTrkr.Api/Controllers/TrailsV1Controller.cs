@@ -23,6 +23,9 @@ public sealed class TrailsV1Controller(PostgresApiDatabase db) : ControllerBase
     // Admins see every report, including other users' private ones.
     private bool IsAdmin => User.IsInRole(TrailTrkrRoles.Admin);
 
+    // Reviewers need private reports too, so the review queue holds every report awaiting review.
+    private bool SeesPrivateReports => IsAdmin || User.IsInRole(TrailTrkrRoles.Reviewer);
+
     [HttpGet("trails")]
     [AllowAnonymous]
     public async Task<ActionResult<IReadOnlyList<TrailContractDto>>> GetTrails([FromQuery] string? q, CancellationToken ct) =>
@@ -44,7 +47,7 @@ public sealed class TrailsV1Controller(PostgresApiDatabase db) : ControllerBase
     [HttpGet("reports")]
     [Authorize(Roles = EndUserAndStaffRoles)]
     public async Task<ActionResult<IReadOnlyList<ReportDto>>> GetAllReports(CancellationToken ct) =>
-        Ok(await db.GetReportsAsync(null, TryGetUserId(), IsAdmin, ct));
+        Ok(await db.GetReportsAsync(null, TryGetUserId(), SeesPrivateReports, ct));
 
     [HttpGet("trails/{id:guid}/notices")]
     [AllowAnonymous]

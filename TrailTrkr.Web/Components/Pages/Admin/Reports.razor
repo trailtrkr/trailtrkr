@@ -30,16 +30,16 @@
     <Columns>
         <RadzenDataGridColumn Property="@nameof(ReportDto.SubmittedAt)" Title="Submitted" FormatString="{0:g}" />
         <RadzenDataGridColumn Property="@nameof(ReportDto.ReportTypeCode)" Title="Type">
-            <Template Context="report">@Label(report.ReportTypeCode)</Template>
+            <Template Context="report">@ReportText.Label(report.ReportTypeCode)</Template>
         </RadzenDataGridColumn>
         <RadzenDataGridColumn Title="Subject" Sortable="false">
-            <Template Context="report">@Subject(report)</Template>
+            <Template Context="report">@ReportText.Subject(report)</Template>
         </RadzenDataGridColumn>
         <RadzenDataGridColumn Property="@nameof(ReportDto.SubmittedByDisplayName)" Title="Submitted by">
             <Template Context="report">@(report.IsAnonymous ? "Anonymous" : report.SubmittedByDisplayName)</Template>
         </RadzenDataGridColumn>
         <RadzenDataGridColumn Property="@nameof(ReportDto.ReportStatusCode)" Title="Status">
-            <Template Context="report">@Label(report.ReportStatusCode)</Template>
+            <Template Context="report">@ReportText.Label(report.ReportStatusCode)</Template>
         </RadzenDataGridColumn>
         <RadzenDataGridColumn Property="@nameof(ReportDto.Visibility)" Title="Visibility" />
         <RadzenDataGridColumn Width="120px" Sortable="false">
@@ -69,15 +69,7 @@
 
     // Filter choices come from the loaded reports, so only codes that occur are offered.
     private IEnumerable<FilterOption> Options(Func<ReportDto, string> code) =>
-        (reports ?? []).Select(code).Distinct().Order().Select(value => new FilterOption(value, Label(value)));
+        (reports ?? []).Select(code).Distinct().Order().Select(value => new FilterOption(value, ReportText.Label(value)));
 
     private sealed record FilterOption(string Value, string Text);
-
-    // API codes such as "WILDLIFE_OBSERVATION" read as "Wildlife observation".
-    private static string Label(string code) =>
-        code.Length == 0 ? code : code[0] + code[1..].Replace('_', ' ').ToLowerInvariant();
-
-    private static string? Subject(ReportDto report) => report.WildlifeObservation is { } sighting
-        ? sighting.Species?.CommonName ?? sighting.Species?.ScientificName ?? sighting.TentativeSpeciesName
-        : report.TrailConditionReport?.ConditionType?.Name;
 }
