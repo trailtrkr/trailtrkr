@@ -1,7 +1,8 @@
-# The API image only needs the API and shared projects. Everything else stays out of the build.
+# The API and portal images only need their own project and the shared one. Everything else stays out.
 **
 !TrailTrkr.Api
 !TrailTrkr.Shared
+!TrailTrkr.Web
 **/bin
 **/obj
 TrailTrkr.Api/media-store

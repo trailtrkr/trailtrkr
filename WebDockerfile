@@ -1,0 +1,22 @@
+# Builds TrailTrkr.Web, the staff portal, for Google Cloud Run. Build from the repository root,
+# since the portal needs TrailTrkr.Shared too: docker build -f WebDockerfile -t trailtrkr-web .
+FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
+WORKDIR /src
+
+# Restore before copying the code, so packages stay cached until a project file changes.
+COPY TrailTrkr.Shared/TrailTrkr.Shared.csproj TrailTrkr.Shared/
+COPY TrailTrkr.Web/TrailTrkr.Web.csproj TrailTrkr.Web/
+RUN dotnet restore TrailTrkr.Web/TrailTrkr.Web.csproj
+
+COPY TrailTrkr.Shared/ TrailTrkr.Shared/
+COPY TrailTrkr.Web/ TrailTrkr.Web/
+RUN dotnet publish TrailTrkr.Web/TrailTrkr.Web.csproj -c Release -o /app --no-restore
+
+FROM mcr.microsoft.com/dotnet/aspnet:10.0
+WORKDIR /app
+COPY --from=build /app .
+
+# Cloud Run sends requests to port 8080 and handles HTTPS in front of the container.
+ENV ASPNETCORE_HTTP_PORTS=8080
+USER $APP_UID
+ENTRYPOINT ["dotnet", "TrailTrkr.Web.dll"]
