@@ -192,7 +192,7 @@ public partial class RecordReport
             if (useCamera)
             {
                 var file = await MainThread.InvokeOnMainThreadAsync(() =>
-                    MediaPicker.Default.CapturePhotoAsync(new MediaPickerOptions { Title = "Capture Trail Discovery" }));
+                    MediaPicker.Default.CapturePhotoAsync(PhotoOptions("Capture Trail Discovery")));
                 if (file is null) return;
 
                 await using var stream = await file.OpenReadAsync();
@@ -201,7 +201,7 @@ public partial class RecordReport
             else
             {
                 var files = await MainThread.InvokeOnMainThreadAsync(() =>
-                    MediaPicker.Default.PickPhotosAsync(new MediaPickerOptions { Title = "Select Discovery Photos" }));
+                    MediaPicker.Default.PickPhotosAsync(PhotoOptions("Select Discovery Photos", selectionLimit: 4)));
                 if (files is null || files.Count == 0) return;
 
                 foreach (var file in files.Take(4))
@@ -228,6 +228,20 @@ public partial class RecordReport
             _capturingPhoto = false;
         }
     }
+
+    // Phone cameras take 12 MP photos of 5-7 MB; 1920 px at quality 80 keeps the detail reviewers need
+    // in a few hundred KB. Metadata is dropped so a photo's exact GPS position can't undo the masked
+    // location of a sensitive sighting, so the camera's orientation is applied to the pixels first.
+    private static MediaPickerOptions PhotoOptions(string title, int selectionLimit = 1) => new()
+    {
+        Title = title,
+        MaximumWidth = 1920,
+        MaximumHeight = 1920,
+        CompressionQuality = 80,
+        RotateImage = true,
+        PreserveMetaData = false,
+        SelectionLimit = selectionLimit,
+    };
 
     private async Task HandleInputFileAsync(InputFileChangeEventArgs e)
     {
