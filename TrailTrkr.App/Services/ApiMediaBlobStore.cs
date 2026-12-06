@@ -24,6 +24,13 @@ public sealed class ApiMediaBlobStore(TrailApiClient api) : IMediaBlobStore
     public async Task<string?> GetPreviewDataUrlAsync(string objectKey, string contentType, CancellationToken ct = default)
     {
         if (string.IsNullOrWhiteSpace(objectKey)) return null;
+
+        // Over HTTPS the web view loads the photo straight from the API. Passing a multi-megabyte
+        // inline image through Blazor fails on Android. The app's page is HTTPS, so a plain-HTTP
+        // local API would be blocked as mixed content; those photos are still downloaded and inlined.
+        if (api.BaseUrl.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
+            return $"{api.BaseUrl}/api/v1/media/by-key?key={Uri.EscapeDataString(objectKey)}";
+
         if (_dataUrlCache.TryGetValue(objectKey, out var cached))
             return cached;
 

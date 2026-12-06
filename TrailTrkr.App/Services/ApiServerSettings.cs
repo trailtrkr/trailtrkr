@@ -8,7 +8,7 @@ public sealed class ApiServerSettings(TrailApiClient api)
     private const string PreferenceKey = "trailtrkr_api_base_url";
 
     // The live API on Cloud Run. To test against a local API, enter its address under API Server Connection.
-    public const string LiveApiBaseUrl = "https://trailtrkr-api-902149862136.us-east1.run.app";
+    public const string LiveApiBaseUrl = "https://api.trailtrkr.rainbowwalleye.com";
 
     public string CurrentBaseUrl
     {
