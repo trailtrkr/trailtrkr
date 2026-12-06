@@ -1,0 +1,85 @@
+@page "/admin/reports"
+@attribute [Authorize(Roles = TrailTrkrRoles.Admin)]
+@inherits ApiComponentBase
+@using TrailTrkr.Web.Auth
+@inject DialogService DialogService
+
+<PageTitle>Reports • TrailTrkr</PageTitle>
+
+<RadzenText TextStyle="TextStyle.H4" TagName="TagName.H1">Reports</RadzenText>
+<RadzenText TextStyle="TextStyle.Body1" class="rz-mb-4">
+    Wildlife observations and trail condition reports, including private ones. The API returns the 100 most recent.
+</RadzenText>
+
+@if (ApiError is not null)
+{
+    <RadzenAlert AlertStyle="AlertStyle.Danger" Variant="Variant.Flat" AllowClose="false">@ApiError</RadzenAlert>
+}
+
+<RadzenStack Orientation="Orientation.Horizontal" Gap="1rem" Wrap="FlexWrap.Wrap" class="rz-mb-4">
+    <RadzenDropDown TValue="string" @bind-Value="typeFilter" Data="@Options(report => report.ReportTypeCode)"
+                    TextProperty="Text" ValueProperty="Value" Placeholder="All types" AllowClear="true" aria-label="Type" />
+    <RadzenDropDown TValue="string" @bind-Value="statusFilter" Data="@Options(report => report.ReportStatusCode)"
+                    TextProperty="Text" ValueProperty="Value" Placeholder="All statuses" AllowClear="true" aria-label="Status" />
+    <RadzenDropDown TValue="ReportVisibility?" @bind-Value="visibilityFilter" Data="@(Enum.GetValues<ReportVisibility>())"
+                    Placeholder="Any visibility" AllowClear="true" aria-label="Visibility" />
+</RadzenStack>
+
+<RadzenDataGrid TItem="ReportDto" Data="@Filtered" IsLoading="@(reports is null && ApiError is null)"
+                AllowSorting="true" AllowPaging="true" PageSize="20" EmptyText="No reports found.">
+    <Columns>
+        <RadzenDataGridColumn Property="@nameof(ReportDto.SubmittedAt)" Title="Submitted" FormatString="{0:g}" />
+        <RadzenDataGridColumn Property="@nameof(ReportDto.ReportTypeCode)" Title="Type">
+            <Template Context="report">@ReportText.Label(report.ReportTypeCode)</Template>
+        </RadzenDataGridColumn>
+        <RadzenDataGridColumn Title="Subject" Sortable="false">
+            <Template Context="report">@ReportText.Subject(report)</Template>
+        </RadzenDataGridColumn>
+        <RadzenDataGridColumn Property="@nameof(ReportDto.SubmittedByDisplayName)" Title="Submitted by">
+            <Template Context="report">@(report.IsAnonymous ? "Anonymous" : report.SubmittedByDisplayName)</Template>
+        </RadzenDataGridColumn>
+        <RadzenDataGridColumn Property="@nameof(ReportDto.ReportStatusCode)" Title="Status">
+            <Template Context="report">@ReportText.Label(report.ReportStatusCode)</Template>
+        </RadzenDataGridColumn>
+        <RadzenDataGridColumn Property="@nameof(ReportDto.Visibility)" Title="Visibility" />
+        <RadzenDataGridColumn Title="Photos" Width="110px" Sortable="false">
+            <Template Context="report">
+                @if (report.WildlifeObservation?.Media is { Count: > 0 } photos)
+                {
+                    <RadzenButton Text="@photos.Count.ToString()" Icon="photo_library" Size="ButtonSize.Small" Variant="Variant.Text"
+                                  Click="@(() => DialogService.OpenAsync<ReportPhotos>("Photos",
+                                      new() { [nameof(ReportPhotos.Media)] = photos }, new DialogOptions { Width = "640px" }))" />
+                }
+            </Template>
+        </RadzenDataGridColumn>
+        <RadzenDataGridColumn Width="120px" Sortable="false">
+            <Template Context="report">
+                <RadzenButton Text="History" Icon="history" Size="ButtonSize.Small" Variant="Variant.Text"
+                              Click="@(() => DialogService.OpenAsync<ReviewHistoryDialog>("Review history",
+                                  new() { [nameof(ReviewHistoryDialog.Report)] = report }))" />
+            </Template>
+        </RadzenDataGridColumn>
+    </Columns>
+</RadzenDataGrid>
+
+@code {
+    private IReadOnlyList<ReportDto>? reports;
+    private string? typeFilter;
+    private string? statusFilter;
+    private ReportVisibility? visibilityFilter;
+
+    protected override async Task OnInitializedAsync() =>
+        reports = await CallApiAsync(api => api.GetAllReportsAsync());
+
+    private List<ReportDto>? Filtered => reports?
+        .Where(report => (typeFilter is null || report.ReportTypeCode == typeFilter)
+            && (statusFilter is null || report.ReportStatusCode == statusFilter)
+            && (visibilityFilter is null || report.Visibility == visibilityFilter))
+        .ToList();
+
+    // Filter choices come from the loaded reports, so only codes that occur are offered.
+    private IEnumerable<FilterOption> Options(Func<ReportDto, string> code) =>
+        (reports ?? []).Select(code).Distinct().Order().Select(value => new FilterOption(value, ReportText.Label(value)));
+
+    private sealed record FilterOption(string Value, string Text);
+}

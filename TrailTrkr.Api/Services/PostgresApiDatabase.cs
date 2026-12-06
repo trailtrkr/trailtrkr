@@ -10,7 +10,7 @@ namespace TrailTrkr.Api.Services;
 /// <summary>
 /// PostgreSQL + PostGIS database service aligned strictly with TrailTrkr_InitialSchema.sql.
 /// </summary>
-public sealed class PostgresApiDatabase(string connectionString, string mediaStorageRoot)
+public sealed class PostgresApiDatabase(string connectionString, IMediaStore mediaStore)
 {
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
     private static readonly PasswordHasher<object> PasswordHasher = new();
@@ -18,12 +18,29 @@ public sealed class PostgresApiDatabase(string connectionString, string mediaSto
 
     public static readonly Guid DemoTrailUserId = Guid.Parse("99999999-9999-9999-9999-999999999901");
 
+    /// <summary>
+    /// Creates the trail source that city trails are published under. The seed script no longer
+    /// runs at startup, and adding or promoting a city trail fails without this row.
+    /// </summary>
+    public void EnsureCityTrailSourceSeeded()
+    {
+        using var conn = OpenConnection();
+        using var cmd = new NpgsqlCommand("""
+            INSERT INTO trail_sources (id, name, website_url)
+            VALUES (@id, 'City Parks & Recreation', NULL)
+            ON CONFLICT DO NOTHING;
+            """, conn);
+        cmd.Parameters.AddWithValue("@id", TrailSources.City);
+        cmd.ExecuteNonQuery();
+    }
+
     public void EnsureAuthUsersSeeded()
     {
         using var conn = OpenConnection();
         EnsureSeedAccount(conn, DemoTrailUserId, "explorer@trailtrkr.local", "TrailExplorer123!", TrailTrkrRoles.TrailUser);
         EnsureSeedAccount(conn, Guid.Parse("88888888-8888-8888-8888-888888888801"), "rangers@trailtrkr.local", "ParkAdmin123!", TrailTrkrRoles.Admin, TrailTrkrRoles.Reviewer);
         EnsureSeedAccount(conn, Guid.Parse("88888888-8888-8888-8888-888888888802"), "scientist@trailtrkr.local", "EcologyLab123!", TrailTrkrRoles.Scientist);
+        EnsureSeedAccount(conn, Guid.Parse("88888888-8888-8888-8888-888888888803"), "city@trailtrkr.local", "CityParks123!", TrailTrkrRoles.City);
         EnsureSeedAccount(conn, Guid.Parse("88888888-8888-8888-8888-888888888811"), "maya@trailtrkr.local", "TrailExplorer123!", TrailTrkrRoles.TrailUser);
         EnsureSeedAccount(conn, Guid.Parse("88888888-8888-8888-8888-888888888812"), "alex@trailtrkr.local", "TrailExplorer123!", TrailTrkrRoles.TrailUser);
     }
@@ -242,6 +259,63 @@ public sealed class PostgresApiDatabase(string connectionString, string mediaSto
         return roles.ToArray();
     }
 
+    /// <summary>Every account with its roles, for user management in the admin portal.</summary>
+    public async Task<IReadOnlyList<AuthenticatedUserDto>> GetUsersAsync(CancellationToken ct)
+    {
+        await using var conn = await OpenConnectionAsync(ct);
+        await using var cmd = new NpgsqlCommand("""
+            SELECT u."Id", u."DisplayName", COALESCE(u."UserName", ''), COALESCE(u."Email", ''), u."CreatedAt",
+                   COALESCE(array_agg(r."Name"::text ORDER BY r."Name") FILTER (WHERE r."Name" IS NOT NULL), '{}'::text[])
+            FROM "AspNetUsers" u
+            LEFT JOIN "AspNetUserRoles" ur ON ur."UserId" = u."Id"
+            LEFT JOIN "AspNetRoles" r ON r."Id" = ur."RoleId"
+            GROUP BY u."Id"
+            ORDER BY u."DisplayName", u."Email";
+            """, conn);
+
+        var users = new List<AuthenticatedUserDto>();
+        await using var r = await cmd.ExecuteReaderAsync(ct);
+        while (await r.ReadAsync(ct))
+        {
+            users.Add(new AuthenticatedUserDto(
+                r.GetGuid(0), r.GetString(1), r.GetString(2), r.GetString(3),
+                r.GetFieldValue<string[]>(5), r.GetFieldValue<DateTime>(4)));
+        }
+        return users;
+    }
+
+    /// <summary>
+    /// Replaces a user's roles in one transaction. Returns false if the user doesn't exist.
+    /// Callers must check the role names against TrailTrkrRoles.All first.
+    /// </summary>
+    public async Task<bool> SetUserRolesAsync(Guid userId, IReadOnlyCollection<string> roles, CancellationToken ct)
+    {
+        await using var conn = await OpenConnectionAsync(ct);
+        await using var tx = await conn.BeginTransactionAsync(ct);
+
+        // Lock the user row so two admins editing the same user can't interleave.
+        await using (var lockUser = new NpgsqlCommand("""SELECT 1 FROM "AspNetUsers" WHERE "Id" = @id FOR UPDATE;""", conn, tx))
+        {
+            lockUser.Parameters.AddWithValue("@id", userId);
+            if (await lockUser.ExecuteScalarAsync(ct) is null)
+                return false;
+        }
+
+        await using (var replace = new NpgsqlCommand("""
+            DELETE FROM "AspNetUserRoles" WHERE "UserId" = @id;
+            INSERT INTO "AspNetUserRoles" ("UserId", "RoleId")
+            SELECT @id, "Id" FROM "AspNetRoles" WHERE "NormalizedName" = ANY(@names);
+            """, conn, tx))
+        {
+            replace.Parameters.AddWithValue("@id", userId);
+            replace.Parameters.AddWithValue("@names", roles.Select(role => role.ToUpperInvariant()).ToArray());
+            await replace.ExecuteNonQueryAsync(ct);
+        }
+
+        await tx.CommitAsync(ct);
+        return true;
+    }
+
     public async Task<IReadOnlyList<TrailContractDto>> GetTrailsAsync(string? query, CancellationToken ct)
     {
         await using var conn = await OpenConnectionAsync(ct);
@@ -253,7 +327,8 @@ public sealed class PostgresApiDatabase(string connectionString, string mediaSto
                    ST_X(t.trailhead) AS lon, ST_Y(t.trailhead) AS lat,
                    ST_AsGeoJSON(t.path) AS path_geojson,
                    t.created_at, t.updated_at,
-                   ts.name, ts.website_url
+                   ts.name, ts.website_url,
+                   t.park_or_region, t.elevation_gain_feet, t.estimated_duration_minutes, t.tags
             FROM trails t
             LEFT JOIN trail_sources ts ON ts.id = t.trail_source_id
             WHERE t.trail_source_id IS NOT NULL
@@ -282,7 +357,8 @@ public sealed class PostgresApiDatabase(string connectionString, string mediaSto
                    ST_X(t.trailhead) AS lon, ST_Y(t.trailhead) AS lat,
                    ST_AsGeoJSON(t.path) AS path_geojson,
                    t.created_at, t.updated_at,
-                   ts.name, ts.website_url
+                   ts.name, ts.website_url,
+                   t.park_or_region, t.elevation_gain_feet, t.estimated_duration_minutes, t.tags
             FROM trails t
             LEFT JOIN trail_sources ts ON ts.id = t.trail_source_id
             WHERE t.id = @id
@@ -466,7 +542,8 @@ public sealed class PostgresApiDatabase(string connectionString, string mediaSto
         return new TrailSafetyAssessmentDto(assessmentId, trailId, score, version, assessedAt, factors);
     }
 
-    public async Task<IReadOnlyList<ReportDto>> GetReportsAsync(Guid? trailId, Guid? currentUserId, CancellationToken ct)
+    public async Task<IReadOnlyList<ReportDto>> GetReportsAsync(
+        Guid? trailId, Guid? currentUserId, bool includePrivate, CancellationToken ct)
     {
         await using var conn = await OpenConnectionAsync(ct);
         await using var cmd = new NpgsqlCommand("""
@@ -488,13 +565,14 @@ public sealed class PostgresApiDatabase(string connectionString, string mediaSto
             LEFT JOIN species s ON s.id = w.species_id
             LEFT JOIN trail_condition_reports c ON c.report_id = r.id
             LEFT JOIN condition_types ct ON ct.id = c.condition_type_id
-            WHERE (r.visibility = 0 OR (@uid IS NOT NULL AND r.submitted_by_id = @uid))
+            WHERE (@includePrivate OR r.visibility = 0 OR (@uid IS NOT NULL AND r.submitted_by_id = @uid))
               AND (@trailId IS NULL OR r.trail_id = @trailId)
             ORDER BY r.submitted_at DESC, r.id DESC
             LIMIT 100;
             """, conn);
         cmd.Parameters.Add("@uid", NpgsqlDbType.Uuid).Value = (object?)currentUserId ?? DBNull.Value;
         cmd.Parameters.Add("@trailId", NpgsqlDbType.Uuid).Value = (object?)trailId ?? DBNull.Value;
+        cmd.Parameters.Add("@includePrivate", NpgsqlDbType.Boolean).Value = includePrivate;
 
         var rows = new List<ReportDto>();
         var idSet = new HashSet<Guid>();
@@ -632,10 +710,20 @@ public sealed class PostgresApiDatabase(string connectionString, string mediaSto
             await cmd.ExecuteNonQueryAsync(ct);
         }
 
-        if (photos is { Count: > 0 })
-            await SaveMediaRowsAsync(conn, tx, reportId, photos, now, ct);
-
-        await tx.CommitAsync(ct);
+        // Photos are stored before the commit, so they are removed again if the report isn't saved.
+        var savedKeys = new List<string>();
+        try
+        {
+            if (photos is { Count: > 0 })
+                await SaveMediaRowsAsync(conn, tx, submitterId, reportId, photos, now, savedKeys, ct);
+            await tx.CommitAsync(ct);
+        }
+        catch
+        {
+            foreach (var key in savedKeys)
+                await mediaStore.DeleteAsync(key, CancellationToken.None);
+            throw;
+        }
         return new ReportSubmissionResult(reportId, statusId, ReportStatusCodes.Unreviewed, 1);
     }
 
@@ -751,7 +839,7 @@ public sealed class PostgresApiDatabase(string connectionString, string mediaSto
         cmd.Parameters.AddWithValue("@id", mediaId);
         await using var r = await cmd.ExecuteReaderAsync(ct);
         if (!await r.ReadAsync(ct)) return null;
-        return ReadMediaFile(r.GetString(0), r.GetString(1));
+        return await ReadMediaAsync(r.GetString(0), r.GetString(1), ct);
     }
 
     public async Task<(byte[] Data, string ContentType)?> GetMediaBlobByKeyAsync(string objectKey, CancellationToken ct)
@@ -761,7 +849,7 @@ public sealed class PostgresApiDatabase(string connectionString, string mediaSto
         cmd.Parameters.AddWithValue("@k", objectKey);
         await using var r = await cmd.ExecuteReaderAsync(ct);
         if (!await r.ReadAsync(ct)) return null;
-        return ReadMediaFile(r.GetString(0), r.GetString(1));
+        return await ReadMediaAsync(r.GetString(0), r.GetString(1), ct);
     }
 
     public async Task<IReadOnlyList<CustomTrailContractDto>> GetCustomTrailsAsync(Guid? callerUserId, CancellationToken ct)
@@ -919,6 +1007,94 @@ public sealed class PostgresApiDatabase(string connectionString, string mediaSto
             conn);
         cmd.Parameters.AddWithValue("@uid", callerUserId);
         await cmd.ExecuteNonQueryAsync(ct);
+    }
+
+    /// <summary>Adds an official trail under the city trail source, owned by the account that added it.</summary>
+    public async Task<Guid> CreateCityTrailAsync(Guid ownerUserId, CityTrailRequest req, CancellationToken ct)
+    {
+        var id = Guid.NewGuid();
+        await using var conn = await OpenConnectionAsync(ct);
+        await using var cmd = new NpgsqlCommand("""
+            INSERT INTO trails
+                (id, trail_source_id, external_trail_id, owner_user_id, name, description, park_or_region,
+                 length_miles, difficulty, elevation_gain_feet, estimated_duration_minutes, tags,
+                 trailhead, created_at, updated_at)
+            VALUES
+                (@id, @source, @id::text, @ownerId, @name, @desc, @park,
+                 @len, @diff, @elev, @dur, @tags,
+                 ST_SetSRID(ST_MakePoint(@lon, @lat), 4326), now(), now());
+            """, conn);
+        cmd.Parameters.AddWithValue("@id", id);
+        cmd.Parameters.AddWithValue("@source", TrailSources.City);
+        cmd.Parameters.AddWithValue("@ownerId", ownerUserId);
+        AddCityTrailParameters(cmd, req);
+        await cmd.ExecuteNonQueryAsync(ct);
+        return id;
+    }
+
+    /// <summary>Updates a city trail's details; false when no city trail has this id.</summary>
+    public async Task<bool> UpdateCityTrailAsync(Guid id, CityTrailRequest req, CancellationToken ct)
+    {
+        await using var conn = await OpenConnectionAsync(ct);
+        await using var cmd = new NpgsqlCommand("""
+            UPDATE trails
+            SET name = @name, description = @desc, park_or_region = @park, length_miles = @len,
+                difficulty = @diff, elevation_gain_feet = @elev, estimated_duration_minutes = @dur, tags = @tags,
+                trailhead = ST_SetSRID(ST_MakePoint(@lon, @lat), 4326), updated_at = now()
+            WHERE id = @id AND trail_source_id = @source;
+            """, conn);
+        cmd.Parameters.AddWithValue("@id", id);
+        cmd.Parameters.AddWithValue("@source", TrailSources.City);
+        AddCityTrailParameters(cmd, req);
+        return await cmd.ExecuteNonQueryAsync(ct) > 0;
+    }
+
+    /// <summary>Copies a shared community trail, path included, into the catalog under the city source;
+    /// the hiker keeps theirs. TrailId is null when no shared custom trail has this id.</summary>
+    public async Task<(Guid? TrailId, bool AlreadyInCatalog)> PromoteCommunityTrailAsync(
+        Guid customTrailId, Guid ownerUserId, CancellationToken ct)
+    {
+        var id = Guid.NewGuid();
+        await using var conn = await OpenConnectionAsync(ct);
+        await using var cmd = new NpgsqlCommand("""
+            INSERT INTO trails
+                (id, trail_source_id, external_trail_id, owner_user_id, name, description, park_or_region,
+                 length_miles, difficulty, elevation_gain_feet, estimated_duration_minutes, tags,
+                 trailhead, path, created_at, updated_at)
+            SELECT @id, @source, @externalId, @ownerId, name, description, park_or_region,
+                   length_miles, difficulty, elevation_gain_feet, estimated_duration_minutes, tags,
+                   trailhead, path, now(), now()
+            FROM trails
+            WHERE id = @customId AND trail_source_id IS NULL AND is_shared = TRUE;
+            """, conn);
+        cmd.Parameters.AddWithValue("@id", id);
+        cmd.Parameters.AddWithValue("@source", TrailSources.City);
+        cmd.Parameters.AddWithValue("@externalId", TrailSources.CommunityExternalId(customTrailId));
+        cmd.Parameters.AddWithValue("@ownerId", ownerUserId);
+        cmd.Parameters.AddWithValue("@customId", customTrailId);
+        try
+        {
+            return (await cmd.ExecuteNonQueryAsync(ct) > 0 ? id : null, false);
+        }
+        catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.UniqueViolation)
+        {
+            // ux_trails_source_external_id: this community trail was promoted before.
+            return (null, true);
+        }
+    }
+
+    private static void AddCityTrailParameters(NpgsqlCommand cmd, CityTrailRequest req)
+    {
+        cmd.Parameters.AddWithValue("@name", req.Name.Trim());
+        cmd.Parameters.Add("@desc", NpgsqlDbType.Text).Value = string.IsNullOrWhiteSpace(req.Description) ? DBNull.Value : req.Description.Trim();
+        cmd.Parameters.Add("@park", NpgsqlDbType.Varchar).Value = string.IsNullOrWhiteSpace(req.ParkOrRegion) ? DBNull.Value : req.ParkOrRegion.Trim();
+        cmd.Parameters.Add("@len", NpgsqlDbType.Numeric).Value = (object?)req.LengthMiles ?? DBNull.Value;
+        cmd.Parameters.AddWithValue("@diff", (int)req.Difficulty);
+        cmd.Parameters.Add("@elev", NpgsqlDbType.Integer).Value = (object?)req.ElevationGainFeet ?? DBNull.Value;
+        cmd.Parameters.Add("@dur", NpgsqlDbType.Integer).Value = (object?)req.EstimatedDurationMinutes ?? DBNull.Value;
+        cmd.Parameters.Add("@tags", NpgsqlDbType.Array | NpgsqlDbType.Text).Value = NormalizeTags(req.Tags);
+        cmd.Parameters.AddWithValue("@lon", req.Trailhead.Longitude);
+        cmd.Parameters.AddWithValue("@lat", req.Trailhead.Latitude);
     }
 
     private static async Task<(bool Found, Guid? OwnerUserId)> GetCustomTrailOwnerAsync(
@@ -1096,22 +1272,22 @@ public sealed class PostgresApiDatabase(string connectionString, string mediaSto
     }
 
     private async Task SaveMediaRowsAsync(
-        NpgsqlConnection conn, NpgsqlTransaction tx, Guid observationReportId,
-        IReadOnlyList<(byte[] Bytes, string? FileName, string ContentType)> photos, DateTime now, CancellationToken ct)
+        NpgsqlConnection conn, NpgsqlTransaction tx, Guid submitterId, Guid observationReportId,
+        IReadOnlyList<(byte[] Bytes, string? FileName, string ContentType)> photos, DateTime now,
+        List<string> savedKeys, CancellationToken ct)
     {
-        Directory.CreateDirectory(mediaStorageRoot);
         foreach (var (bytes, fileName, contentType) in photos)
         {
             if (bytes.Length == 0) continue;
             var mediaId = Guid.NewGuid();
             var ext = Path.GetExtension(fileName);
             if (string.IsNullOrWhiteSpace(ext) || ext.Length > 10) ext = ".jpg";
-            var key = $"uploads/{observationReportId:D}/{mediaId:N}{ext.ToLowerInvariant()}";
+            // The user's id, not their email, so the path can't reveal who sent an anonymous report.
+            var key = $"user/{submitterId:D}/report/{observationReportId:D}/{mediaId:N}{ext.ToLowerInvariant()}";
             var mime = string.IsNullOrWhiteSpace(contentType) ? "image/jpeg" : contentType.Trim();
 
-            var diskPath = ResolveSafeMediaPath(key);
-            Directory.CreateDirectory(Path.GetDirectoryName(diskPath)!);
-            await File.WriteAllBytesAsync(diskPath, bytes, ct);
+            await mediaStore.SaveAsync(key, bytes, mime, ct);
+            savedKeys.Add(key);
 
             await using var mcmd = new NpgsqlCommand("""
                 INSERT INTO observation_media
@@ -1130,20 +1306,8 @@ public sealed class PostgresApiDatabase(string connectionString, string mediaSto
         }
     }
 
-    private (byte[] Data, string ContentType)? ReadMediaFile(string objectKey, string contentType)
-    {
-        var diskPath = ResolveSafeMediaPath(objectKey);
-        return File.Exists(diskPath) ? (File.ReadAllBytes(diskPath), contentType) : null;
-    }
-
-    private string ResolveSafeMediaPath(string objectKey)
-    {
-        var fullRoot = Path.GetFullPath(mediaStorageRoot);
-        var combined = Path.GetFullPath(Path.Combine(fullRoot, objectKey.Replace('/', Path.DirectorySeparatorChar)));
-        if (!combined.StartsWith(fullRoot, StringComparison.Ordinal))
-            throw new InvalidOperationException("Invalid media object key.");
-        return combined;
-    }
+    private async Task<(byte[] Data, string ContentType)?> ReadMediaAsync(string objectKey, string contentType, CancellationToken ct) =>
+        await mediaStore.ReadAsync(objectKey, ct) is { } data ? (data, contentType) : null;
 
     private static async Task<Guid> GetRefIdAsync(NpgsqlConnection conn, string table, string code, CancellationToken ct)
     {
@@ -1187,13 +1351,14 @@ public sealed class PostgresApiDatabase(string connectionString, string mediaSto
             UpdatedAt: r.GetFieldValue<DateTime>(11))
         {
             Slug = slug,
-            ParkOrRegion = sourceName,
-            ElevationGainFeet = 0,
-            EstimatedDurationMinutes = estimatedMins,
+            // Stored details win; the source name and a pace-based estimate fill gaps.
+            ParkOrRegion = r.IsDBNull(14) ? sourceName : r.GetString(14),
+            ElevationGainFeet = r.IsDBNull(15) ? 0 : r.GetInt32(15),
+            EstimatedDurationMinutes = r.IsDBNull(16) ? estimatedMins : r.GetInt32(16),
             ConditionStatus = conditionStatus,
             Rating = 4.6,
             ReviewCount = 0,
-            Tags = [],
+            Tags = r.GetFieldValue<string[]>(17),
             IsOfficial = sourceId.HasValue,
             IsSaved = false
         };

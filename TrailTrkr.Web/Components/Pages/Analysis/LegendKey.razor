@@ -1,0 +1,13 @@
+@* One legend entry: a line or dot in the series color, then its name in text color. *@
+
+<RadzenStack Orientation="Orientation.Horizontal" AlignItems="AlignItems.Center" Gap="0.375rem">
+    <span aria-hidden="true" style="@($"display: inline-block; background: {Color}; " +
+        (Line ? "width: 18px; height: 4px; border-radius: 2px;" : "width: 10px; height: 10px; border-radius: 50%;"))"></span>
+    <RadzenText TextStyle="TextStyle.Caption" class="rz-m-0">@Text</RadzenText>
+</RadzenStack>
+
+@code {
+    [Parameter, EditorRequired] public string Color { get; set; } = "";
+    [Parameter, EditorRequired] public string Text { get; set; } = "";
+    [Parameter] public bool Line { get; set; }
+}

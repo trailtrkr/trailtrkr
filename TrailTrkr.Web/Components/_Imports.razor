@@ -1,5 +1,7 @@
 @using System.Net.Http
 @using System.Net.Http.Json
+@using Microsoft.AspNetCore.Authorization
+@using Microsoft.AspNetCore.Components.Authorization
 @using Microsoft.AspNetCore.Components.Forms
 @using Microsoft.AspNetCore.Components.Routing
 @using Microsoft.AspNetCore.Components.Web
@@ -9,6 +11,9 @@
 @using TrailTrkr.Web
 @using TrailTrkr.Web.Components
 @using TrailTrkr.Web.Components.Layout
+@using Radzen
+@using Radzen.Blazor
 
-@* Shared UI and data models live in TrailTrkr.Shared *@
+@* Portal pages live in this project; TrailTrkr.Shared is for shared data models. *@
 @using TrailTrkr.Shared
+@using TrailTrkr.Shared.Contracts

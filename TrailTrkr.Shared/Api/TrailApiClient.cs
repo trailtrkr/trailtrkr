@@ -262,6 +262,51 @@ public sealed class TrailApiClient(HttpClient http)
         await EnsureSuccessAsync(response, ct);
     }
 
+    // -------------------------------------------------------------------------
+    // Admin: users & roles (Admin role required)
+    // -------------------------------------------------------------------------
+
+    public async Task<IReadOnlyList<AuthenticatedUserDto>> GetUsersAsync(CancellationToken ct = default) =>
+        await GetRequiredAsync<IReadOnlyList<AuthenticatedUserDto>>("api/v1/admin/users", ct) ?? [];
+
+    /// <summary>Replaces a user's roles and returns the updated user.</summary>
+    public async Task<AuthenticatedUserDto> UpdateUserRolesAsync(Guid userId, UpdateUserRolesRequest request, CancellationToken ct = default)
+    {
+        using var response = await SendRequestAsync(
+            HttpMethod.Put, $"api/v1/admin/users/{userId}/roles", JsonContent.Create(request, options: JsonOptions), ct);
+        await EnsureSuccessAsync(response, ct);
+        return (await response.Content.ReadFromJsonAsync<AuthenticatedUserDto>(JsonOptions, ct))!;
+    }
+
+    // -------------------------------------------------------------------------
+    // City: official city trails (City or Admin role required)
+    // -------------------------------------------------------------------------
+
+    public async Task<TrailContractDto> CreateCityTrailAsync(CityTrailRequest request, CancellationToken ct = default)
+    {
+        using var response = await SendRequestAsync(
+            HttpMethod.Post, "api/v1/city/trails", JsonContent.Create(request, options: JsonOptions), ct);
+        await EnsureSuccessAsync(response, ct);
+        return (await response.Content.ReadFromJsonAsync<TrailContractDto>(JsonOptions, ct))!;
+    }
+
+    public async Task<TrailContractDto> UpdateCityTrailAsync(Guid id, CityTrailRequest request, CancellationToken ct = default)
+    {
+        using var response = await SendRequestAsync(
+            HttpMethod.Put, $"api/v1/city/trails/{id}", JsonContent.Create(request, options: JsonOptions), ct);
+        await EnsureSuccessAsync(response, ct);
+        return (await response.Content.ReadFromJsonAsync<TrailContractDto>(JsonOptions, ct))!;
+    }
+
+    /// <summary>Copies a shared community trail into the catalog and returns the new catalog trail.</summary>
+    public async Task<TrailContractDto> PromoteCommunityTrailAsync(Guid customTrailId, CancellationToken ct = default)
+    {
+        using var response = await SendRequestAsync(
+            HttpMethod.Post, $"api/v1/city/community-trails/{customTrailId}/promote", ct: ct);
+        await EnsureSuccessAsync(response, ct);
+        return (await response.Content.ReadFromJsonAsync<TrailContractDto>(JsonOptions, ct))!;
+    }
+
     private static MultipartFormDataContent BuildMultipartForm<T>(T metadata, IReadOnlyList<ApiPhotoPayload> photos)
     {
         var form = new MultipartFormDataContent();

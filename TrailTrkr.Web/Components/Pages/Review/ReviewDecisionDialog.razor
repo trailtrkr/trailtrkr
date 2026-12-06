@@ -1,0 +1,66 @@
+@inherits ApiComponentBase
+@using TrailTrkr.Web.Auth
+@inject DialogService DialogService
+
+@* Opened from the review queue. Closes with true once the decision is saved, or null when cancelled. *@
+<RadzenStack Gap="1rem">
+    <RadzenStack Gap="0.25rem">
+        <RadzenText TextStyle="TextStyle.Subtitle1" class="rz-m-0">
+            @(ReportText.Subject(Report) ?? "No subject given") • @ReportText.Label(Report.ReportTypeCode)
+        </RadzenText>
+        <RadzenText TextStyle="TextStyle.Body2" class="rz-m-0">@(Notes ?? "No notes.")</RadzenText>
+        <RadzenText TextStyle="TextStyle.Caption" class="rz-m-0">
+            Submitted @Report.SubmittedAt.ToString("g") at @Report.Location.Latitude.ToString("0.0000"), @Report.Location.Longitude.ToString("0.0000")
+        </RadzenText>
+    </RadzenStack>
+    <ReportPhotos Media="@(Report.WildlifeObservation?.Media ?? [])" />
+    <RadzenRadioButtonList TValue="Guid?" @bind-Value="newStatusId" Orientation="Orientation.Horizontal">
+        <Items>
+            @foreach (var status in decisions)
+            {
+                <RadzenRadioButtonListItem TValue="Guid?" Value="@status.Id" Text="@status.Name" />
+            }
+        </Items>
+    </RadzenRadioButtonList>
+    <RadzenFormField Text="Comments (optional)"><RadzenTextArea @bind-Value="comments" Rows="3" /></RadzenFormField>
+    @if (ApiError is not null)
+    {
+        <RadzenAlert AlertStyle="AlertStyle.Danger" Variant="Variant.Flat" AllowClose="false" class="rz-m-0">@ApiError</RadzenAlert>
+    }
+    <RadzenStack Orientation="Orientation.Horizontal" JustifyContent="JustifyContent.End" Gap="0.5rem">
+        <RadzenButton Text="Cancel" Variant="Variant.Text" Click="@(() => DialogService.Close(null))" />
+        <RadzenButton Text="Save decision" IsBusy="@saving" Disabled="@(newStatusId is null)" Click="@SaveAsync" />
+    </RadzenStack>
+</RadzenStack>
+
+@code {
+    [Parameter, EditorRequired]
+    public ReportDto Report { get; set; } = default!;
+
+    private IReadOnlyList<ReportStatusDto> decisions = [];
+    private Guid? newStatusId;
+    private string? comments;
+    private bool saving;
+
+    private string? Notes => Report.WildlifeObservation?.Notes ?? Report.TrailConditionReport?.Description;
+
+    // A review moves a report out of Unreviewed, so only Verified and Rejected are offered.
+    protected override async Task OnInitializedAsync() =>
+        decisions = (await CallApiAsync(api => api.GetReportStatusesAsync()) ?? [])
+            .Where(status => status.Code is ReportStatusCodes.Verified or ReportStatusCodes.Rejected).ToList();
+
+    // Version is the report's review count plus one, so the API refuses a decision if someone reviewed it first.
+    private async Task SaveAsync()
+    {
+        saving = true;
+        var saved = await CallApiAsync(async api =>
+        {
+            await api.SubmitReviewDecisionAsync(Report.Id,
+                new SubmitReviewDecisionRequest(newStatusId!.Value, comments?.Trim(), Report.Version));
+            return Report;
+        });
+        saving = false;
+        if (saved is not null)
+            DialogService.Close(true);
+    }
+}

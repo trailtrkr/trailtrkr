@@ -1,4 +1,3 @@
-using Microsoft.Maui.Devices;
 using Microsoft.Maui.Storage;
 using TrailTrkr.Shared.Api;
 
@@ -7,6 +6,9 @@ namespace TrailTrkr.App.Services;
 public sealed class ApiServerSettings(TrailApiClient api)
 {
     private const string PreferenceKey = "trailtrkr_api_base_url";
+
+    // The live API on Cloud Run. To test against a local API, enter its address under API Server Connection.
+    public const string LiveApiBaseUrl = "https://api.trailtrkr.rainbowwalleye.com";
 
     public string CurrentBaseUrl
     {
@@ -40,11 +42,5 @@ public sealed class ApiServerSettings(TrailApiClient api)
         }
     }
 
-    public static string GetDefaultBaseUrl()
-    {
-        if (DeviceInfo.Platform == DevicePlatform.Android && DeviceInfo.DeviceType == DeviceType.Virtual)
-            return "http://10.0.2.2:5024";
-
-        return "http://localhost:5024";
-    }
+    public static string GetDefaultBaseUrl() => LiveApiBaseUrl;
 }

@@ -79,13 +79,14 @@
                         <div class="feed-media-strip">
                             @foreach (var media in mediaList)
                             {
-                                @if (_mediaUrls.TryGetValue(media.ObjectKey, out var dataUrl))
+                                @if (_mediaUrls.TryGetValue(media.ObjectKey, out var dataUrl) && dataUrl is not null)
                                 {
-                                    <img class="feed-post-photo" src="@dataUrl" alt="@(media.OriginalFileName ?? "Trail report photo")" />
+                                    <img class="feed-post-photo" src="@dataUrl" alt="@(media.OriginalFileName ?? "Trail report photo")"
+                                         @onclick="() => _viewerUrl = dataUrl" />
                                 }
                                 else
                                 {
-                                    <div class="feed-photo-placeholder">Stored blob: @media.ObjectKey</div>
+                                    <div class="feed-photo-placeholder">@(_mediaUrls.ContainsKey(media.ObjectKey) ? "Photo unavailable" : "Loading photo…")</div>
                                 }
                             }
                         </div>
@@ -156,6 +157,15 @@
     }
 </div>
 
+@if (_viewerUrl is not null)
+{
+    @* Tapping anywhere closes the full-size photo. *@
+    <div class="photo-viewer" role="dialog" aria-label="Photo" @onclick="() => _viewerUrl = null">
+        <img src="@_viewerUrl" alt="Full-size trail report photo" />
+        <button type="button" class="photo-viewer-close" aria-label="Close photo">✕</button>
+    </div>
+}
+
 @code {
     [Parameter, EditorRequired]
     public Guid TrailDatabaseId { get; set; }
@@ -167,8 +177,10 @@
     public bool AllowPost { get; set; } = true;
 
     private IReadOnlyList<ReportDto> _reports = [];
-    private readonly Dictionary<string, string> _mediaUrls = new(StringComparer.Ordinal);
+    // Object key to data URL, or null when the photo couldn't be loaded.
+    private readonly Dictionary<string, string?> _mediaUrls = new(StringComparer.Ordinal);
     private string _feedFilter = "ALL";
+    private string? _viewerUrl;
     private bool _disposed;
 
     private IReadOnlyList<ReportDto> FilteredFeedReports
@@ -200,6 +212,8 @@
     protected override async Task OnParametersSetAsync()
     {
         await LoadReportsAsync();
+        StateHasChanged();
+        await LoadPhotosAsync();
     }
 
     private async Task LoadReportsAsync()
@@ -213,21 +227,31 @@
         try
         {
             _reports = await ReportRepo.GetReportsForTrailAsync(TrailDatabaseId);
-
-            foreach (var report in _reports)
-            {
-                foreach (var media in GetReportMedia(report))
-                {
-                    if (_mediaUrls.ContainsKey(media.ObjectKey)) continue;
-                    var url = await MediaStore.GetPreviewDataUrlAsync(media.ObjectKey, media.ContentType);
-                    if (url is not null)
-                        _mediaUrls[media.ObjectKey] = url;
-                }
-            }
         }
         catch
         {
             _reports = [];
+        }
+    }
+
+    // Photos load one at a time once the feed shows, so a slow or missing photo holds nothing else up.
+    // A photo that failed is tried again the next time the feed refreshes.
+    private async Task LoadPhotosAsync()
+    {
+        foreach (var media in _reports.SelectMany(GetReportMedia).ToList())
+        {
+            if (_disposed || _mediaUrls.GetValueOrDefault(media.ObjectKey) is not null) continue;
+            string? url = null;
+            try
+            {
+                url = await MediaStore.GetPreviewDataUrlAsync(media.ObjectKey, media.ContentType);
+            }
+            catch
+            {
+                // Shown as unavailable.
+            }
+            _mediaUrls[media.ObjectKey] = url;
+            if (!_disposed) StateHasChanged();
         }
     }
 
@@ -277,6 +301,7 @@
         {
             await LoadReportsAsync();
             if (!_disposed) StateHasChanged();
+            await LoadPhotosAsync();
         });
     }
 

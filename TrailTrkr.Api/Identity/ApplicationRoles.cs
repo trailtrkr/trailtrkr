@@ -19,6 +19,9 @@ public static class ApplicationRoles
     // System administration personnel
     public const string Admin = "Admin";
 
+    // City parks staff who publish official trails
+    public const string City = "City";
+
     /// <summary>
     /// Provides a read-only collection of all supported
     /// application roles for role initialization.
@@ -29,6 +32,7 @@ public static class ApplicationRoles
             TrailUser,
             Reviewer,
             Scientist,
-            Admin
+            Admin,
+            City
         });
 }

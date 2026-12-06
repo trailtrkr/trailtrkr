@@ -1,0 +1,47 @@
+@inherits ApiComponentBase
+@using TrailTrkr.Web.Auth
+
+@* A report's photos. The API sends the image bytes, so the bucket they live in can stay private. *@
+@if (ApiError is not null)
+{
+    <RadzenAlert AlertStyle="AlertStyle.Danger" Variant="Variant.Flat" AllowClose="false" class="rz-m-0">@ApiError</RadzenAlert>
+}
+else if (Media.Count > 0)
+{
+    <RadzenStack Orientation="Orientation.Horizontal" Gap="0.5rem" Wrap="FlexWrap.Wrap">
+        @foreach (var photo in Media)
+        {
+            if (!urls.TryGetValue(photo.Id, out var url))
+            {
+                <RadzenProgressBarCircular ShowValue="false" Mode="ProgressBarMode.Indeterminate" Size="ProgressBarCircularSize.Small" />
+            }
+            else if (url is null)
+            {
+                <RadzenText TextStyle="TextStyle.Caption" class="rz-m-0">@(photo.OriginalFileName ?? "A photo") couldn't be found.</RadzenText>
+            }
+            else
+            {
+                <img src="@url" alt="@(photo.OriginalFileName ?? "Report photo")" style="max-width: 100%; max-height: 360px; border-radius: 4px;" />
+            }
+        }
+    </RadzenStack>
+}
+
+@code {
+    [Parameter, EditorRequired]
+    public IReadOnlyList<ObservationMediaDto> Media { get; set; } = [];
+
+    // Photo id to data URL, or null when the API has no file for it.
+    private readonly Dictionary<Guid, string?> urls = [];
+
+    protected override async Task OnInitializedAsync()
+    {
+        foreach (var photo in Media)
+        {
+            // The client returns null for a missing file; empty bytes stand in for that here.
+            var bytes = await CallApiAsync(async api => await api.GetMediaBytesByObjectKeyAsync(photo.ObjectKey) ?? []);
+            urls[photo.Id] = bytes is { Length: > 0 } ? $"data:{photo.ContentType};base64,{Convert.ToBase64String(bytes)}" : null;
+            StateHasChanged();
+        }
+    }
+}

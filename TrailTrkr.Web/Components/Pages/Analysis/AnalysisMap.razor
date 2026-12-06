@@ -1,0 +1,84 @@
+@* Trail paths and report locations on one map, drawn by wwwroot/analysis-map.js. *@
+@implements IAsyncDisposable
+@inject IJSRuntime JS
+@inject IConfiguration Configuration
+
+<RadzenCard>
+    <RadzenText TextStyle="TextStyle.H6" TagName="TagName.H2">Trails and report locations</RadzenText>
+    @if (message is not null)
+    {
+        <RadzenAlert AlertStyle="AlertStyle.Info" Variant="Variant.Flat" AllowClose="false">@message</RadzenAlert>
+    }
+    <div @ref="container" style="height: 480px; border-radius: 4px;" hidden="@(message is not null)"
+         role="img" aria-label="Map of trail paths and report locations"></div>
+    <RadzenStack Orientation="Orientation.Horizontal" Wrap="FlexWrap.Wrap" Gap="1.25rem" class="rz-mt-2">
+        <LegendKey Color="@TrailStats.OfficialColor" Text="Official trail" Line="true" />
+        <LegendKey Color="@TrailStats.CommunityColor" Text="Community trail" Line="true" />
+        <LegendKey Color="@StatusBreakdownChart.VerifiedColor" Text="Verified report" />
+        <LegendKey Color="@StatusBreakdownChart.UnreviewedColor" Text="Unreviewed report" />
+        <LegendKey Color="@StatusBreakdownChart.RejectedColor" Text="Rejected report" />
+    </RadzenStack>
+    <RadzenText TextStyle="TextStyle.Caption" class="rz-color-on-base-light rz-mt-1">
+        Sensitive sightings are shown about 100 ft from where they were made. Trails without a path show their trailhead.
+    </RadzenText>
+</RadzenCard>
+
+@code {
+    [Parameter, EditorRequired] public TrailStats Trails { get; set; } = default!;
+    [Parameter, EditorRequired] public IReadOnlyList<ReportDto> Reports { get; set; } = [];
+
+    private ElementReference container;
+    private IJSObjectReference? module;
+    private string? message;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender)
+            return;
+        module = await JS.InvokeAsync<IJSObjectReference>("import", "./analysis-map.js");
+        message = await module.InvokeAsync<string?>("render", container, Configuration["Mapbox:AccessToken"], MapData());
+        if (message is not null)
+            StateHasChanged();
+    }
+
+    private object MapData() => new
+    {
+        Trails = Trails.Official
+            .Select(trail => new { trail.Name, Kind = "Official trail", Color = TrailStats.OfficialColor,
+                Path = trail.Path?.Coordinates, Trailhead = new[] { trail.Trailhead.Longitude, trail.Trailhead.Latitude } })
+            .Concat(Trails.Community
+                .Select(trail => new { trail.Name, Kind = "Community trail", Color = TrailStats.CommunityColor,
+                    Path = (double[][]?)trail.Coordinates, Trailhead = trail.Coordinates.FirstOrDefault() ?? [] }))
+            .ToList(),
+        Reports = Reports.Select(report => new
+        {
+            report.Location.Longitude,
+            report.Location.Latitude,
+            Color = report.ReportStatusCode switch
+            {
+                ReportStatusCodes.Verified => StatusBreakdownChart.VerifiedColor,
+                ReportStatusCodes.Rejected => StatusBreakdownChart.RejectedColor,
+                _ => StatusBreakdownChart.UnreviewedColor,
+            },
+            Title = ReportText.Subject(report) ?? ReportText.Label(report.ReportTypeCode),
+            Type = ReportText.Label(report.ReportTypeCode),
+            Status = ReportText.Label(report.ReportStatusCode),
+            Submitted = $"Submitted {report.SubmittedAt.ToLocalTime():g}",
+        }).ToList(),
+    };
+
+    public async ValueTask DisposeAsync()
+    {
+        if (module is null)
+            return;
+        try
+        {
+            await module.InvokeVoidAsync("dispose", container);
+            await module.DisposeAsync();
+        }
+        catch (JSDisconnectedException)
+        {
+            // The browser has gone; its map went with it.
+        }
+    }
+}

@@ -21,6 +21,8 @@ bld/
 [Ll]ogs/
 artifacts/
 
+.claude/
+
 # Visual Studio cache / options / user-specific files
 .vs/
 *.rsuser
@@ -150,3 +152,4 @@ $RECYCLE.BIN/
 *.dbproj.schemaview
 *.jfm
 
+/TrailTrkr.Api/media-store

@@ -1,0 +1,22 @@
+# Builds TrailTrkr.Api for Google Cloud Run. Build from the repository root, since the API
+# needs TrailTrkr.Shared too: docker build -f ApiDockerfile -t trailtrkr-api .
+FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
+WORKDIR /src
+
+# Restore before copying the code, so packages stay cached until a project file changes.
+COPY TrailTrkr.Shared/TrailTrkr.Shared.csproj TrailTrkr.Shared/
+COPY TrailTrkr.Api/TrailTrkr.Api.csproj TrailTrkr.Api/
+RUN dotnet restore TrailTrkr.Api/TrailTrkr.Api.csproj
+
+COPY TrailTrkr.Shared/ TrailTrkr.Shared/
+COPY TrailTrkr.Api/ TrailTrkr.Api/
+RUN dotnet publish TrailTrkr.Api/TrailTrkr.Api.csproj -c Release -o /app --no-restore
+
+FROM mcr.microsoft.com/dotnet/aspnet:10.0
+WORKDIR /app
+COPY --from=build /app .
+
+# Cloud Run sends requests to port 8080 and handles HTTPS in front of the container.
+ENV ASPNETCORE_HTTP_PORTS=8080
+USER $APP_UID
+ENTRYPOINT ["dotnet", "TrailTrkr.Api.dll"]

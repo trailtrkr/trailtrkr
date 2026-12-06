@@ -1,0 +1,62 @@
+@page "/city/trails"
+@attribute [Authorize(Roles = TrailTrkrRoles.CityAccess)]
+@inherits ApiComponentBase
+@using TrailTrkr.Web.Auth
+@inject DialogService DialogService
+@inject NotificationService NotificationService
+
+<PageTitle>Trail catalog • TrailTrkr</PageTitle>
+
+<RadzenStack Orientation="Orientation.Horizontal" JustifyContent="JustifyContent.SpaceBetween" AlignItems="AlignItems.Center">
+    <RadzenText TextStyle="TextStyle.H4" TagName="TagName.H1">Trail catalog</RadzenText>
+    <RadzenButton Text="Add trail" Icon="add" Click="@(() => EditAsync(null))" />
+</RadzenStack>
+<RadzenText TextStyle="TextStyle.Body1" class="rz-mb-4">
+    Official trails hikers see in the app. You can edit city trails; trails from other sources are read-only.
+</RadzenText>
+
+@if (ApiError is not null)
+{
+    <RadzenAlert AlertStyle="AlertStyle.Danger" Variant="Variant.Flat" AllowClose="false">@ApiError</RadzenAlert>
+}
+
+<RadzenDataGrid TItem="TrailContractDto" Data="@trails" IsLoading="@(trails is null && ApiError is null)"
+                AllowSorting="true" AllowFiltering="true" FilterMode="FilterMode.Simple"
+                AllowPaging="true" PageSize="20" EmptyText="No trails found.">
+    <Columns>
+        <RadzenDataGridColumn Property="@nameof(TrailContractDto.Name)" Title="Name" />
+        <RadzenDataGridColumn Property="@nameof(TrailContractDto.ParkOrRegion)" Title="Park or region" />
+        <RadzenDataGridColumn Property="@nameof(TrailContractDto.Difficulty)" Title="Difficulty" Filterable="false" />
+        <RadzenDataGridColumn Property="@nameof(TrailContractDto.LengthMiles)" Title="Miles" FormatString="{0:0.0}" Filterable="false" />
+        <RadzenDataGridColumn Property="@nameof(TrailContractDto.UpdatedAt)" Title="Updated" FormatString="{0:d}" Filterable="false" />
+        <RadzenDataGridColumn Width="110px" Sortable="false" Filterable="false">
+            <Template Context="trail">
+                @if (trail.TrailSourceId == TrailSources.City)
+                {
+                    <RadzenButton Text="Edit" Icon="edit" Size="ButtonSize.Small" Variant="Variant.Text"
+                                  Click="@(() => EditAsync(trail))" />
+                }
+            </Template>
+        </RadzenDataGridColumn>
+    </Columns>
+</RadzenDataGrid>
+
+@code {
+    private IReadOnlyList<TrailContractDto>? trails;
+
+    protected override async Task OnInitializedAsync() =>
+        trails = await CallApiAsync(api => api.GetTrailsAsync());
+
+    // Opens the form to add a trail (trail is null) or edit a city trail, then shows the saved row.
+    private async Task EditAsync(TrailContractDto? trail)
+    {
+        var result = await DialogService.OpenAsync<CityTrailDialog>(trail is null ? "Add trail" : $"Edit {trail.Name}",
+            new() { [nameof(CityTrailDialog.Trail)] = trail! }, new DialogOptions { Width = "640px" });
+        if (result is not TrailContractDto saved)
+            return;
+
+        trails = (trails ?? []).Where(t => t.Id != saved.Id).Append(saved).OrderBy(t => t.Name).ToList();
+        NotificationService.Notify(NotificationSeverity.Success, trail is null ? "Trail added" : "Trail updated",
+            $"{saved.Name} is in the catalog hikers see.");
+    }
+}

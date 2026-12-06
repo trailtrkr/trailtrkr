@@ -1,0 +1,24 @@
+@* Stacked bars splitting each group's reports into verified, unreviewed and rejected.
+   Status keeps one color everywhere on the page, so a group never repaints another's. *@
+
+<StackedChart Title="@Title" Series="@series" Columns="@Columns" EmptyText="@EmptyText" />
+
+@code {
+    public const string VerifiedColor = "#0aac23";
+    public const string UnreviewedColor = "#9c9c9c";
+    public const string RejectedColor = "#dc3c3d";
+
+    [Parameter, EditorRequired] public string Title { get; set; } = "";
+    [Parameter, EditorRequired] public IReadOnlyList<StatusCount> Data { get; set; } = [];
+    [Parameter] public string EmptyText { get; set; } = "No reports yet.";
+    [Parameter] public bool Columns { get; set; }
+
+    private IReadOnlyList<ChartSeries> series = [];
+
+    protected override void OnParametersSet() => series =
+    [
+        ChartSeries.From("Verified", VerifiedColor, Data, row => row.Category, row => row.Verified),
+        ChartSeries.From("Unreviewed", UnreviewedColor, Data, row => row.Category, row => row.Unreviewed),
+        ChartSeries.From("Rejected", RejectedColor, Data, row => row.Category, row => row.Rejected),
+    ];
+}

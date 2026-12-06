@@ -1,0 +1,11 @@
+@page "/not-found"
+@layout AuthLayout
+@inject NavigationManager Navigation
+
+<PageTitle>Page not found • TrailTrkr</PageTitle>
+
+<RadzenText TextStyle="TextStyle.H5" TagName="TagName.H2">Page not found</RadzenText>
+<RadzenText TextStyle="TextStyle.Body1" class="rz-mb-4">
+    The page you were looking for doesn't exist or has moved.
+</RadzenText>
+<RadzenButton Text="Back to the portal" Click="@(() => Navigation.NavigateTo("/"))" />

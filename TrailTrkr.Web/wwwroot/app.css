@@ -78,3 +78,37 @@ h1:focus {
         right: 0.75rem;
         top: 0.5rem;
     }
+
+/* ------------------------------------------------------------------
+   TrailTrkr portal theme
+   Brand colors shared with the mobile app (TrailTrkr.App app.css),
+   layered over Radzen's material WCAG theme. Every text/background
+   pair here meets WCAG AA contrast (4.5:1) for normal text.
+   The theme re-declares its colors on .rz-material (RadzenLayout),
+   so the overrides must target it too, not only :root.
+   ------------------------------------------------------------------ */
+:root, .rz-material {
+    --rz-primary: #2d6a4f;
+    --rz-primary-light: #367a5b;
+    --rz-primary-lighter: rgba(45, 106, 79, 0.12);
+    --rz-primary-dark: #1b4332;
+    --rz-primary-darker: #12301f;
+    --rz-on-primary: #ffffff;
+    --rz-on-primary-lighter: #1b4332;
+    /* Darker than the mobile accent #d97706, which fails AA with white text. */
+    --rz-secondary: #b45309;
+    --rz-secondary-light: #a34b08;
+    --rz-secondary-lighter: rgba(180, 83, 9, 0.12);
+    --rz-secondary-dark: #92400e;
+    --rz-secondary-darker: #78350f;
+    --rz-on-secondary: #ffffff;
+    --rz-on-secondary-lighter: #78350f;
+    --rz-header-background-color: #1b4332;
+    --rz-header-color: #ffffff;
+}
+
+/* Radzen text sets its own color; inside the header, use the header's. */
+.rz-header {
+    --rz-text-h6-color: var(--rz-header-color);
+    --rz-text-body1-color: var(--rz-header-color);
+}

@@ -20,6 +20,12 @@ public sealed class TrailsV1Controller(PostgresApiDatabase db) : ControllerBase
         return Guid.TryParse(raw, out var id) ? id : null;
     }
 
+    // Admins see every report, including other users' private ones.
+    private bool IsAdmin => User.IsInRole(TrailTrkrRoles.Admin);
+
+    // Reviewers need private reports too, so the review queue holds every report awaiting review.
+    private bool SeesPrivateReports => IsAdmin || User.IsInRole(TrailTrkrRoles.Reviewer);
+
     [HttpGet("trails")]
     [AllowAnonymous]
     public async Task<ActionResult<IReadOnlyList<TrailContractDto>>> GetTrails([FromQuery] string? q, CancellationToken ct) =>
@@ -36,12 +42,12 @@ public sealed class TrailsV1Controller(PostgresApiDatabase db) : ControllerBase
     [HttpGet("trails/{id:guid}/reports")]
     [AllowAnonymous]
     public async Task<ActionResult<IReadOnlyList<ReportDto>>> GetTrailReports(Guid id, CancellationToken ct) =>
-        Ok(await db.GetReportsAsync(id, TryGetUserId(), ct));
+        Ok(await db.GetReportsAsync(id, TryGetUserId(), IsAdmin, ct));
 
     [HttpGet("reports")]
     [Authorize(Roles = EndUserAndStaffRoles)]
     public async Task<ActionResult<IReadOnlyList<ReportDto>>> GetAllReports(CancellationToken ct) =>
-        Ok(await db.GetReportsAsync(null, TryGetUserId(), ct));
+        Ok(await db.GetReportsAsync(null, TryGetUserId(), SeesPrivateReports, ct));
 
     [HttpGet("trails/{id:guid}/notices")]
     [AllowAnonymous]
@@ -149,7 +155,7 @@ public sealed class TrailsV1Controller(PostgresApiDatabase db) : ControllerBase
         Ok(await db.GetReportReviewsAsync(id, ct));
 
     [HttpPost("reviews/{observationId:guid}/decisions")]
-    [Authorize(Roles = TrailTrkrRoles.Reviewer)]
+    [Authorize(Roles = TrailTrkrRoles.ReviewAccess)]
     public async Task<ActionResult<IReadOnlyList<ReportReviewDto>>> PostReviewDecision(
         Guid observationId, [FromBody] SubmitReviewDecisionRequest decision, CancellationToken ct)
     {
@@ -161,9 +167,9 @@ public sealed class TrailsV1Controller(PostgresApiDatabase db) : ControllerBase
     }
 
     [HttpGet("exports/observations")]
-    [Authorize(Roles = TrailTrkrRoles.Scientist)]
+    [Authorize(Roles = TrailTrkrRoles.AnalysisAccess)]
     public async Task<ActionResult<IReadOnlyList<ReportDto>>> ExportObservations(CancellationToken ct) =>
-        Ok(await db.GetReportsAsync(null, TryGetUserId(), ct));
+        Ok(await db.GetReportsAsync(null, TryGetUserId(), IsAdmin, ct));
 
     [HttpGet("media/{mediaId:guid}")]
     [AllowAnonymous]

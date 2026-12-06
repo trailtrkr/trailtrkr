@@ -1,0 +1,65 @@
+@* Stacked bars (or columns) of whole counts, one colored series per entity.
+   Every series must carry a point for every category, zeros included, so the stacks line up. *@
+
+<RadzenCard class="rz-h-100">
+    <RadzenText TextStyle="TextStyle.H6" TagName="TagName.H2">@Title</RadzenText>
+    @if (Series.All(series => series.Points.All(point => point.Value == 0)))
+    {
+        <RadzenText TextStyle="TextStyle.Body2" class="rz-color-on-base-light">@EmptyText</RadzenText>
+    }
+    else
+    {
+        <RadzenChart Style="@($"height: {Height}px;")" AriaLabel="@Title">
+            @foreach (var series in Series)
+            {
+                if (Columns)
+                {
+                    <RadzenStackedColumnSeries Data="@series.Points" CategoryProperty="Category" ValueProperty="Value"
+                                               Title="@series.Title" Fill="@series.Color" Stroke="#ffffff" StrokeWidth="1" />
+                }
+                else
+                {
+                    <RadzenStackedBarSeries Data="@series.Points" CategoryProperty="Category" ValueProperty="Value"
+                                            Title="@series.Title" Fill="@series.Color" Stroke="#ffffff" StrokeWidth="1" />
+                }
+            }
+            @if (Columns)
+            {
+                <RadzenColumnOptions Radius="4" />
+                <RadzenCategoryAxis LabelAutoRotation="-45" />
+            }
+            else
+            {
+                <RadzenBarOptions Radius="4" Height="24" />
+            }
+            <RadzenValueAxis Min="0" Step="@Step" FormatString="{0:0}">
+                <RadzenGridLines Visible="true" Stroke="#e7e7e7" />
+            </RadzenValueAxis>
+            <RadzenLegend Position="LegendPosition.Bottom" Visible="@(Series.Count > 1)" />
+        </RadzenChart>
+    }
+</RadzenCard>
+
+@code {
+    [Parameter, EditorRequired] public string Title { get; set; } = "";
+    [Parameter, EditorRequired] public IReadOnlyList<ChartSeries> Series { get; set; } = [];
+    [Parameter] public string EmptyText { get; set; } = "Nothing to show yet.";
+
+    /// <summary>Vertical columns, for categories in order such as days; bars otherwise.</summary>
+    [Parameter] public bool Columns { get; set; }
+
+    private int CategoryCount => Series.Count == 0 ? 0 : Series[0].Points.Count;
+
+    // Bars grow with the number of categories so labels never crowd; columns keep a fixed height.
+    private int Height => Columns ? 280 : 90 + 44 * CategoryCount;
+
+    // Whole counts only: with a handful of records the axis would otherwise tick at 0.5.
+    private double Step
+    {
+        get
+        {
+            var tallest = Enumerable.Range(0, CategoryCount).Max(i => Series.Sum(series => series.Points[i].Value));
+            return Math.Max(1, Math.Ceiling(tallest / 5.0));
+        }
+    }
+}

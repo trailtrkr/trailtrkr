@@ -1,0 +1,15 @@
+@inject NavigationManager Navigation
+
+@code {
+    // Sends signed-out users to sign in, or signed-in users who lack the
+    // required role to the access-denied page, remembering where they were going.
+    [Parameter]
+    public bool AccessDenied { get; set; }
+
+    protected override void OnInitialized()
+    {
+        var returnUrl = Uri.EscapeDataString("/" + Navigation.ToBaseRelativePath(Navigation.Uri));
+        var target = AccessDenied ? "/access-denied" : "/login";
+        Navigation.NavigateTo($"{target}?ReturnUrl={returnUrl}", forceLoad: true);
+    }
+}

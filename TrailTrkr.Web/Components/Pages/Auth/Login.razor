@@ -1,0 +1,46 @@
+@page "/login"
+@layout AuthLayout
+
+<PageTitle>Sign in - TrailTrkr</PageTitle>
+
+@if (ErrorMessage is not null)
+{
+    <RadzenAlert AlertStyle="AlertStyle.Danger" Variant="Variant.Flat" AllowClose="false">
+        @ErrorMessage
+    </RadzenAlert>
+}
+
+@* Plain form post: the sign-in handler sets the authentication cookie. *@
+<form method="post" action="/auth/login">
+    <AntiforgeryToken />
+    <input type="hidden" name="returnUrl" value="@ReturnUrl" />
+    <RadzenStack Gap="1rem">
+        <div>
+            <label for="email">Email</label>
+            <input id="email" name="email" type="email" class="rz-textbox" style="width: 100%;"
+                   required autocomplete="username" />
+        </div>
+        <div>
+            <label for="password">Password</label>
+            <input id="password" name="password" type="password" class="rz-textbox" style="width: 100%;"
+                   required autocomplete="current-password" />
+        </div>
+        <RadzenButton ButtonType="ButtonType.Submit" Text="Sign in" />
+    </RadzenStack>
+</form>
+
+@code {
+    [SupplyParameterFromQuery]
+    public string? Error { get; set; }
+    // The cookie middleware appends ?ReturnUrl= when it redirects to sign in.
+    [SupplyParameterFromQuery(Name = "ReturnUrl")]
+    public string? ReturnUrl { get; set; }
+
+    private string? ErrorMessage => Error switch
+    {
+        "invalid" => "Incorrect email or password.",
+        "no-access" => "This account doesn't have access to the portal.",
+        "unavailable" => "Can't reach the TrailTrkr service right now. Try again shortly.",
+        _ => null,
+    };
+}
