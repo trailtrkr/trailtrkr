@@ -18,6 +18,22 @@ public sealed class PostgresApiDatabase(string connectionString, string mediaSto
 
     public static readonly Guid DemoTrailUserId = Guid.Parse("99999999-9999-9999-9999-999999999901");
 
+    /// <summary>
+    /// Creates the trail source that city trails are published under. The seed script no longer
+    /// runs at startup, and adding or promoting a city trail fails without this row.
+    /// </summary>
+    public void EnsureCityTrailSourceSeeded()
+    {
+        using var conn = OpenConnection();
+        using var cmd = new NpgsqlCommand("""
+            INSERT INTO trail_sources (id, name, website_url)
+            VALUES (@id, 'City Parks & Recreation', NULL)
+            ON CONFLICT DO NOTHING;
+            """, conn);
+        cmd.Parameters.AddWithValue("@id", TrailSources.City);
+        cmd.ExecuteNonQuery();
+    }
+
     public void EnsureAuthUsersSeeded()
     {
         using var conn = OpenConnection();

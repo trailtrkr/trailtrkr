@@ -84,6 +84,7 @@ using (var scope = app.Services.CreateScope())
 }
 
 app.Services.GetRequiredService<PostgresApiDatabase>().EnsureAuthUsersSeeded();
+app.Services.GetRequiredService<PostgresApiDatabase>().EnsureCityTrailSourceSeeded();
 
 if (app.Environment.IsDevelopment())
 {
