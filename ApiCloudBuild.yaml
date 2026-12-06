@@ -1,0 +1,17 @@
+# Builds TrailTrkr.Api from ApiDockerfile and pushes the image to Artifact Registry.
+# Run from the repository root:
+#   gcloud builds submit --config ApiCloudBuild.yaml --project allemang-web-works --region us-east1
+# Then deploy the image it pushed:
+#   gcloud run deploy trailtrkr-api --region us-east1 --project allemang-web-works
+#     --image us-east1-docker.pkg.dev/allemang-web-works/cloud-run-source-deploy/trailtrkr-api:latest
+#     --service-account trailtrkr-api@allemang-web-works.iam.gserviceaccount.com --allow-unauthenticated
+steps:
+  - name: gcr.io/cloud-builders/docker
+    args: ["build", "-f", "ApiDockerfile", "-t", "${_IMAGE}:${BUILD_ID}", "-t", "${_IMAGE}:latest", "."]
+images:
+  - "${_IMAGE}:${BUILD_ID}"
+  - "${_IMAGE}:latest"
+substitutions:
+  _IMAGE: us-east1-docker.pkg.dev/${PROJECT_ID}/cloud-run-source-deploy/trailtrkr-api
+options:
+  dynamicSubstitutions: true
