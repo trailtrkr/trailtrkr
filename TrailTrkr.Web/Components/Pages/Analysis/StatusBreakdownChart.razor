@@ -1,37 +1,7 @@
 @* Stacked bars splitting each group's reports into verified, unreviewed and rejected.
    Status keeps one color everywhere on the page, so a group never repaints another's. *@
 
-<RadzenCard class="rz-h-100">
-    <RadzenText TextStyle="TextStyle.H6" TagName="TagName.H2">@Title</RadzenText>
-    @if (Data.All(row => row.Total == 0))
-    {
-        <RadzenText TextStyle="TextStyle.Body2" class="rz-color-on-base-light">@EmptyText</RadzenText>
-    }
-    else
-    {
-        <RadzenChart Style="@($"height: {Height}px;")" AriaLabel="@Title">
-            @if (Columns)
-            {
-                <RadzenStackedColumnSeries Data="@Data" CategoryProperty="Category" ValueProperty="Verified" Title="Verified" Fill="@VerifiedColor" Stroke="#ffffff" StrokeWidth="1" />
-                <RadzenStackedColumnSeries Data="@Data" CategoryProperty="Category" ValueProperty="Unreviewed" Title="Unreviewed" Fill="@UnreviewedColor" Stroke="#ffffff" StrokeWidth="1" />
-                <RadzenStackedColumnSeries Data="@Data" CategoryProperty="Category" ValueProperty="Rejected" Title="Rejected" Fill="@RejectedColor" Stroke="#ffffff" StrokeWidth="1" />
-                <RadzenColumnOptions Radius="4" />
-                <RadzenCategoryAxis LabelAutoRotation="-45" />
-            }
-            else
-            {
-                <RadzenStackedBarSeries Data="@Data" CategoryProperty="Category" ValueProperty="Verified" Title="Verified" Fill="@VerifiedColor" Stroke="#ffffff" StrokeWidth="1" />
-                <RadzenStackedBarSeries Data="@Data" CategoryProperty="Category" ValueProperty="Unreviewed" Title="Unreviewed" Fill="@UnreviewedColor" Stroke="#ffffff" StrokeWidth="1" />
-                <RadzenStackedBarSeries Data="@Data" CategoryProperty="Category" ValueProperty="Rejected" Title="Rejected" Fill="@RejectedColor" Stroke="#ffffff" StrokeWidth="1" />
-                <RadzenBarOptions Radius="4" Height="24" />
-            }
-            <RadzenValueAxis Min="0" Step="@Step" FormatString="{0:0}">
-                <RadzenGridLines Visible="true" Stroke="#e7e7e7" />
-            </RadzenValueAxis>
-            <RadzenLegend Position="LegendPosition.Bottom" />
-        </RadzenChart>
-    }
-</RadzenCard>
+<StackedChart Title="@Title" Series="@series" Columns="@Columns" EmptyText="@EmptyText" />
 
 @code {
     public const string VerifiedColor = "#0aac23";
@@ -41,13 +11,14 @@
     [Parameter, EditorRequired] public string Title { get; set; } = "";
     [Parameter, EditorRequired] public IReadOnlyList<StatusCount> Data { get; set; } = [];
     [Parameter] public string EmptyText { get; set; } = "No reports yet.";
-
-    /// <summary>Vertical columns, for categories in order such as days; bars otherwise.</summary>
     [Parameter] public bool Columns { get; set; }
 
-    // Bars grow with the number of groups so labels never crowd; columns keep a fixed height.
-    private int Height => Columns ? 280 : 90 + 44 * Data.Count;
+    private IReadOnlyList<ChartSeries> series = [];
 
-    // Whole reports only: with a handful of reports the axis would otherwise tick at 0.5.
-    private double Step => Math.Max(1, Math.Ceiling(Data.Max(row => row.Total) / 5.0));
+    protected override void OnParametersSet() => series =
+    [
+        ChartSeries.From("Verified", VerifiedColor, Data, row => row.Category, row => row.Verified),
+        ChartSeries.From("Unreviewed", UnreviewedColor, Data, row => row.Category, row => row.Unreviewed),
+        ChartSeries.From("Rejected", RejectedColor, Data, row => row.Category, row => row.Rejected),
+    ];
 }

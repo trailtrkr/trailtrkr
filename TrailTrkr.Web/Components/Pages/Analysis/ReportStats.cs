@@ -17,9 +17,6 @@ public sealed record StatusCount(string Category, int Verified, int Unreviewed, 
     }
 }
 
-/// <summary>One row of the species table: how often it was sighted, and how much of that is verified.</summary>
-public sealed record SpeciesSightings(string Name, string? Group, int Sightings, int Individuals, int Verified, bool Invasive);
-
 /// <summary>The figures the analysis page shows, worked out from the reports the API returned.</summary>
 public sealed class ReportStats
 {
@@ -54,21 +51,6 @@ public sealed class ReportStats
             .Select(group => StatusCount.Of(group.Key, group))
             .OrderByDescending(count => count.Total).ToList();
 
-        var sightings = reports.Where(report => report.WildlifeObservation is not null).ToList();
-        Sightings = sightings.Count;
-        Individuals = sightings.Sum(report => report.WildlifeObservation!.Count ?? 0);
-        InvasiveSightings = sightings.Count(report => report.WildlifeObservation!.IsInvasive);
-        SensitiveSightings = sightings.Count(report => report.WildlifeObservation!.IsSensitive);
-        Unidentified = sightings.Count(report => report.WildlifeObservation!.SpeciesId is null);
-        Species = sightings.GroupBy(report => ReportText.Subject(report) ?? "Unidentified")
-            .Select(group => new SpeciesSightings(group.Key,
-                group.First().WildlifeObservation!.Species?.TaxonomicGroup,
-                group.Count(),
-                group.Sum(report => report.WildlifeObservation!.Count ?? 0),
-                group.Count(report => report.ReportStatusCode == ReportStatusCodes.Verified),
-                group.Any(report => report.WildlifeObservation!.IsInvasive)))
-            .OrderByDescending(row => row.Sightings).ThenBy(row => row.Name).ToList();
-
         // One bar per day for the last two weeks, empty days included so gaps show.
         var today = nowUtc.Date;
         Daily = Enumerable.Range(0, 14).Select(daysAgo => today.AddDays(daysAgo - 13))
@@ -91,13 +73,6 @@ public sealed class ReportStats
     public IReadOnlyList<StatusCount> ByTrail { get; }
     public IReadOnlyList<StatusCount> ByCondition { get; }
     public IReadOnlyList<StatusCount> Daily { get; }
-
-    public int Sightings { get; }
-    public int Individuals { get; }
-    public int InvasiveSightings { get; }
-    public int SensitiveSightings { get; }
-    public int Unidentified { get; }
-    public IReadOnlyList<SpeciesSightings> Species { get; }
 
     public double AnonymousShare { get; }
     public double PrivateShare { get; }

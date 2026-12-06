@@ -52,6 +52,10 @@ public static class TrailSources
 
     /// <summary>External id of the catalog copy of a promoted community trail, so it is promoted only once.</summary>
     public static string CommunityExternalId(Guid customTrailId) => $"community-{customTrailId:D}";
+
+    /// <summary>Whether a catalog trail is the copy of a promoted community trail.</summary>
+    public static bool IsCommunityCopy(string? externalTrailId) =>
+        externalTrailId?.StartsWith("community-", StringComparison.Ordinal) == true;
 }
 
 public static class ReportTypeCodes
