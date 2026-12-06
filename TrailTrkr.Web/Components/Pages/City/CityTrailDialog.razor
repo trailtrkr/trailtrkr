@@ -1,23 +1,147 @@
 @inherits ApiComponentBase
+@implements IAsyncDisposable
 @using TrailTrkr.Web.Auth
 @inject DialogService DialogService
+@inject IJSRuntime JS
+@inject IConfiguration Configuration
 
 @* Opened from the trail catalog to add a city trail, or to edit Trail when set.
-   Closes with the saved trail, or null when cancelled. *@
+   Includes an interactive route map so official trails have full GPS paths and turn-by-turn
+   instructions in the mobile app, matching custom routes. *@
 <RadzenStack Gap="1rem">
-    <RadzenFormField Text="Name"><RadzenTextBox @bind-Value="name" MaxLength="200" /></RadzenFormField>
-    <RadzenFormField Text="Park or region"><RadzenTextBox @bind-Value="parkOrRegion" MaxLength="200" /></RadzenFormField>
-    <RadzenFormField Text="Description"><RadzenTextArea @bind-Value="description" Rows="3" /></RadzenFormField>
-    <RadzenRow Gap="1rem">
-        <RadzenColumn Size="6"><RadzenFormField Text="Difficulty" Style="width: 100%;">
-            <RadzenDropDown TValue="TrailDifficultyLevel" @bind-Value="difficulty" Data="@(Enum.GetValues<TrailDifficultyLevel>())" />
-        </RadzenFormField></RadzenColumn>
-        <RadzenColumn Size="6"><RadzenFormField Text="Length (miles)" Style="width: 100%;"><RadzenNumeric @bind-Value="lengthMiles" Min="0" Step="0.1" /></RadzenFormField></RadzenColumn>
-        <RadzenColumn Size="6"><RadzenFormField Text="Elevation gain (feet)" Style="width: 100%;"><RadzenNumeric @bind-Value="elevationGainFeet" Min="0" /></RadzenFormField></RadzenColumn>
-        <RadzenColumn Size="6"><RadzenFormField Text="Duration (minutes)" Style="width: 100%;"><RadzenNumeric @bind-Value="durationMinutes" Min="1" /></RadzenFormField></RadzenColumn>
-        <RadzenColumn Size="6"><RadzenFormField Text="Trailhead latitude" Style="width: 100%;"><RadzenNumeric @bind-Value="latitude" Min="-90" Max="90" Step="0.0001" /></RadzenFormField></RadzenColumn>
-        <RadzenColumn Size="6"><RadzenFormField Text="Trailhead longitude" Style="width: 100%;"><RadzenNumeric @bind-Value="longitude" Min="-180" Max="180" Step="0.0001" /></RadzenFormField></RadzenColumn>
+    <RadzenRow Gap="1.25rem">
+        <RadzenColumn Size="12" SizeMD="5">
+            <RadzenStack Gap="0.75rem">
+                <RadzenFormField Text="Name">
+                    <RadzenTextBox @bind-Value="name" @bind-Value:after="RebuildTurnPreview" MaxLength="200" />
+                </RadzenFormField>
+                <RadzenFormField Text="Park or region">
+                    <RadzenTextBox @bind-Value="parkOrRegion" MaxLength="200" />
+                </RadzenFormField>
+                <RadzenFormField Text="Description">
+                    <RadzenTextArea @bind-Value="description" Rows="3" />
+                </RadzenFormField>
+                <RadzenRow Gap="0.75rem">
+                    <RadzenColumn Size="6">
+                        <RadzenFormField Text="Difficulty" Style="width: 100%;">
+                            <RadzenDropDown TValue="TrailDifficultyLevel" @bind-Value="difficulty" Data="@(Enum.GetValues<TrailDifficultyLevel>())" />
+                        </RadzenFormField>
+                    </RadzenColumn>
+                    <RadzenColumn Size="6">
+                        <RadzenFormField Text="Length (miles)" Style="width: 100%;">
+                            <RadzenNumeric @bind-Value="lengthMiles" @bind-Value:after="OnManualLengthEdited" Min="0" Step="0.1" />
+                        </RadzenFormField>
+                    </RadzenColumn>
+                    <RadzenColumn Size="6">
+                        <RadzenFormField Text="Elevation gain (feet)" Style="width: 100%;">
+                            <RadzenNumeric @bind-Value="elevationGainFeet" Min="0" />
+                        </RadzenFormField>
+                    </RadzenColumn>
+                    <RadzenColumn Size="6">
+                        <RadzenFormField Text="Duration (minutes)" Style="width: 100%;">
+                            <RadzenNumeric @bind-Value="durationMinutes" Min="1" />
+                        </RadzenFormField>
+                    </RadzenColumn>
+                    <RadzenColumn Size="6">
+                        <RadzenFormField Text="Trailhead latitude" Style="width: 100%;">
+                            <RadzenNumeric @bind-Value="latitude" @bind-Value:after="OnTrailheadEditedAsync" Min="-90" Max="90" Step="0.0001" />
+                        </RadzenFormField>
+                    </RadzenColumn>
+                    <RadzenColumn Size="6">
+                        <RadzenFormField Text="Trailhead longitude" Style="width: 100%;">
+                            <RadzenNumeric @bind-Value="longitude" @bind-Value:after="OnTrailheadEditedAsync" Min="-180" Max="180" Step="0.0001" />
+                        </RadzenFormField>
+                    </RadzenColumn>
+                </RadzenRow>
+                @if (latitude is not null && longitude is not null)
+                {
+                    <RadzenStack Orientation="Orientation.Horizontal" Gap="0.5rem" Wrap="FlexWrap.Wrap">
+                        <RadzenButton Text="Center map on trailhead" Icon="my_location" Size="ButtonSize.Small"
+                                      Variant="Variant.Text" Click="@CenterOnTrailheadAsync" Disabled="@(editorMap is null)" />
+                        @if (routePoints.Count >= 2 && !lengthAutoFilled)
+                        {
+                            <RadzenButton Text="@($"Use route length ({MeasuredMiles:0.00} mi)")" Icon="straighten"
+                                          Size="ButtonSize.Small" Variant="Variant.Text" Click="@ApplyMeasuredLength" />
+                        }
+                    </RadzenStack>
+                }
+            </RadzenStack>
+        </RadzenColumn>
+
+        <RadzenColumn Size="12" SizeMD="7">
+            <RadzenStack Gap="0.5rem">
+                <RadzenStack Orientation="Orientation.Horizontal" JustifyContent="JustifyContent.SpaceBetween" AlignItems="AlignItems.Center" Wrap="FlexWrap.Wrap" Gap="0.5rem">
+                    <RadzenText TextStyle="TextStyle.Subtitle2" class="rz-m-0">
+                        Route waypoints (click map to draw)
+                    </RadzenText>
+                    <RadzenText TextStyle="TextStyle.Caption" class="rz-m-0">
+                        @routePoints.Count pts · @($"{MeasuredMiles:0.00}") mi
+                    </RadzenText>
+                </RadzenStack>
+
+                @if (mapError is not null)
+                {
+                    <RadzenAlert AlertStyle="AlertStyle.Warning" Variant="Variant.Flat" AllowClose="false" class="rz-m-0">
+                        @mapError
+                    </RadzenAlert>
+                }
+                else
+                {
+                    <div @ref="mapContainer"
+                         style="height: 300px; width: 100%; border-radius: 6px; border: 1px solid var(--rz-base-300); overflow: hidden;"
+                         aria-label="Interactive trail route map"></div>
+                }
+
+                <RadzenStack Orientation="Orientation.Horizontal" Gap="0.5rem" Wrap="FlexWrap.Wrap">
+                    <RadzenButton Text="Undo point" Icon="undo" Size="ButtonSize.Small" Variant="Variant.Outlined"
+                                  Click="@UndoPointAsync" Disabled="@(saving || routePoints.Count == 0)" />
+                    <RadzenButton Text="Clear route" Icon="clear" Size="ButtonSize.Small" Variant="Variant.Outlined"
+                                  Click="@ClearRouteAsync" Disabled="@(saving || routePoints.Count == 0)" />
+                    @if (routePoints.Count >= 1)
+                    {
+                        <RadzenButton Text="Set trailhead to start" Icon="place" Size="ButtonSize.Small" Variant="Variant.Text"
+                                      Click="@UseRouteStartAsTrailheadAsync" Disabled="@saving" />
+                    }
+                </RadzenStack>
+
+                <div style="border: 1px solid var(--rz-base-300); border-radius: 6px; padding: 0.65rem 0.8rem; max-height: 145px; overflow-y: auto; background: var(--rz-base-50);">
+                    @if (routePoints.Count < 2)
+                    {
+                        <RadzenText TextStyle="TextStyle.Caption" class="rz-m-0">
+                            @(routePoints.Count == 1
+                                ? "Click at least one more point on the map to complete the route and generate turn-by-turn steps."
+                                : "Click points along the trail on the map to build turn-by-turn navigation for hikers in the mobile app.")
+                        </RadzenText>
+                    }
+                    else
+                    {
+                        <RadzenText TextStyle="TextStyle.Caption" Style="font-weight: 600; display: block; margin-bottom: 0.35rem;">
+                            Turn-by-turn preview (@previewSteps.Count steps · @TrailRouteBuilder.FormatShortDistance(previewSteps[^1].CumulativeDistanceMeters, false))
+                        </RadzenText>
+                        <ol style="margin: 0; padding-left: 1.25rem; font-size: 0.8rem; line-height: 1.45;">
+                            @foreach (var step in previewSteps)
+                            {
+                                <li>
+                                    <span>@step.Instruction</span>
+                                    @if (step.DistanceFromPreviousMeters > 0)
+                                    {
+                                        <span style="opacity: 0.7;"> — @TrailRouteBuilder.FormatShortDistance(step.DistanceFromPreviousMeters, false)</span>
+                                    }
+                                </li>
+                            }
+                        </ol>
+                    }
+                </div>
+            </RadzenStack>
+        </RadzenColumn>
     </RadzenRow>
+
+    @if (routePoints.Count == 1)
+    {
+        <RadzenAlert AlertStyle="AlertStyle.Info" Variant="Variant.Flat" AllowClose="false" class="rz-m-0">
+            Add at least one more waypoint on the map to finish the route, or clear the single point to save a trailhead-only entry.
+        </RadzenAlert>
+    }
     @if (ApiError is not null)
     {
         <RadzenAlert AlertStyle="AlertStyle.Danger" Variant="Variant.Flat" AllowClose="false" class="rz-m-0">@ApiError</RadzenAlert>
@@ -25,7 +149,7 @@
     <RadzenStack Orientation="Orientation.Horizontal" JustifyContent="JustifyContent.End" Gap="0.5rem">
         <RadzenButton Text="Cancel" Variant="Variant.Text" Click="@(() => DialogService.Close(null))" />
         <RadzenButton Text="Save" IsBusy="@saving" Click="@SaveAsync"
-                      Disabled="@(string.IsNullOrWhiteSpace(name) || latitude is null || longitude is null)" />
+                      Disabled="@(string.IsNullOrWhiteSpace(name) || latitude is null || longitude is null || routePoints.Count == 1)" />
     </RadzenStack>
 </RadzenStack>
 
@@ -39,28 +163,251 @@
     private decimal? lengthMiles;
     private int? elevationGainFeet, durationMinutes;
     private double? latitude, longitude;
-    private bool saving;
+    private bool saving, disposed, lengthAutoFilled;
+
+    private readonly List<double[]> routePoints = [];
+    private IReadOnlyList<NavigationStep> previewSteps = [];
+
+    private ElementReference mapContainer;
+    private IJSObjectReference? module, editorMap;
+    private DotNetObjectReference<CityTrailDialog>? selfRef;
+    private string? mapError;
+
+    private double MeasuredMiles => TrailRouteBuilder.MeasureMiles(routePoints);
 
     protected override void OnInitialized()
     {
         if (Trail is null)
             return;
+
         (name, parkOrRegion, description, difficulty) = (Trail.Name, Trail.ParkOrRegion, Trail.Description, Trail.Difficulty);
         (lengthMiles, elevationGainFeet, durationMinutes) = (Trail.LengthMiles, Trail.ElevationGainFeet, Trail.EstimatedDurationMinutes);
         (latitude, longitude) = (Trail.Trailhead.Latitude, Trail.Trailhead.Longitude);
+
+        if (Trail.Path?.Coordinates is { Length: >= 2 } coords)
+        {
+            foreach (var c in coords)
+            {
+                if (c.Length >= 2)
+                    routePoints.Add([c[0], c[1]]);
+            }
+            RebuildTurnPreview();
+        }
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender || disposed)
+            return;
+
+        try
+        {
+            module = await JS.InvokeAsync<IJSObjectReference>("import", "./city-trail-map.js");
+            if (disposed) return;
+
+            selfRef = DotNetObjectReference.Create(this);
+            editorMap = await module.InvokeAsync<IJSObjectReference>("createEditorMap", mapContainer, selfRef);
+            if (disposed) return;
+
+            double[]? initialHead = latitude.HasValue && longitude.HasValue
+                ? [longitude.Value, latitude.Value]
+                : null;
+            mapError = await editorMap.InvokeAsync<string?>("start",
+                Configuration["Mapbox:AccessToken"], routePoints, initialHead);
+            if (mapError is not null && !disposed)
+            {
+                await DisposeEditorMapAsync();
+                StateHasChanged();
+            }
+        }
+        catch (Exception ex) when (disposed && ex is JSException or ObjectDisposedException)
+        {
+            // Dialog closed while initializing.
+        }
+        catch (JSException)
+        {
+            mapError = "The route map could not be initialized.";
+            if (!disposed) StateHasChanged();
+        }
+    }
+
+    [JSInvokable]
+    public async Task AddWaypoint(double lon, double lat)
+    {
+        if (disposed || saving || !double.IsFinite(lon) || !double.IsFinite(lat)
+            || lon is < -180 or > 180 || lat is < -90 or > 90)
+            return;
+
+        if (routePoints.Count > 0
+            && Math.Abs(routePoints[^1][0] - lon) < 1e-9
+            && Math.Abs(routePoints[^1][1] - lat) < 1e-9)
+            return;
+
+        routePoints.Add([lon, lat]);
+
+        if (latitude is null || longitude is null)
+        {
+            latitude = Math.Round(lat, 6);
+            longitude = Math.Round(lon, 6);
+            await SyncTrailheadMarkerAsync(center: false);
+        }
+
+        SyncAutoLength();
+        RebuildTurnPreview();
+        await SyncMapRouteAsync();
+        if (!disposed) StateHasChanged();
+    }
+
+    private async Task UndoPointAsync()
+    {
+        if (routePoints.Count == 0 || saving)
+            return;
+
+        routePoints.RemoveAt(routePoints.Count - 1);
+        SyncAutoLength();
+        RebuildTurnPreview();
+        await SyncMapRouteAsync();
+    }
+
+    private async Task ClearRouteAsync()
+    {
+        if (routePoints.Count == 0 || saving)
+            return;
+
+        routePoints.Clear();
+        if (lengthAutoFilled)
+        {
+            lengthMiles = null;
+            lengthAutoFilled = false;
+        }
+        RebuildTurnPreview();
+        await SyncMapRouteAsync();
+    }
+
+    private async Task UseRouteStartAsTrailheadAsync()
+    {
+        if (routePoints.Count == 0)
+            return;
+
+        longitude = Math.Round(routePoints[0][0], 6);
+        latitude = Math.Round(routePoints[0][1], 6);
+        await SyncTrailheadMarkerAsync(center: false);
+    }
+
+    private async Task OnTrailheadEditedAsync() =>
+        await SyncTrailheadMarkerAsync(center: false);
+
+    private async Task CenterOnTrailheadAsync() =>
+        await SyncTrailheadMarkerAsync(center: true);
+
+    private void OnManualLengthEdited() => lengthAutoFilled = false;
+
+    private void ApplyMeasuredLength()
+    {
+        if (routePoints.Count < 2)
+            return;
+
+        lengthMiles = Math.Max(0.01m, Math.Round((decimal)MeasuredMiles, 2));
+        lengthAutoFilled = true;
+    }
+
+    private void SyncAutoLength()
+    {
+        if (routePoints.Count >= 2 && (lengthMiles is null || lengthAutoFilled))
+        {
+            lengthMiles = Math.Max(0.01m, Math.Round((decimal)MeasuredMiles, 2));
+            lengthAutoFilled = true;
+        }
+        else if (routePoints.Count < 2 && lengthAutoFilled)
+        {
+            lengthMiles = null;
+            lengthAutoFilled = false;
+        }
+    }
+
+    private void RebuildTurnPreview()
+    {
+        if (routePoints.Count < 2)
+        {
+            previewSteps = [];
+            return;
+        }
+
+        var label = string.IsNullOrWhiteSpace(name) ? "this trail" : name.Trim();
+        previewSteps = TrailRouteBuilder.BuildSteps(label, routePoints);
+    }
+
+    private async Task SyncMapRouteAsync()
+    {
+        if (disposed || editorMap is null)
+            return;
+        try
+        {
+            await editorMap.InvokeVoidAsync("setRoute", routePoints);
+        }
+        catch (JSException) { }
+        catch (JSDisconnectedException) { }
+    }
+
+    private async Task SyncTrailheadMarkerAsync(bool center)
+    {
+        if (disposed || editorMap is null)
+            return;
+        try
+        {
+            if (latitude.HasValue && longitude.HasValue)
+                await editorMap.InvokeVoidAsync("setTrailhead", longitude.Value, latitude.Value, center);
+            else
+                await editorMap.InvokeVoidAsync("setTrailhead", null, null, false);
+        }
+        catch (JSException) { }
+        catch (JSDisconnectedException) { }
     }
 
     private async Task SaveAsync()
     {
+        if (routePoints.Count == 1)
+            return;
+
         saving = true;
+        var path = routePoints.Count >= 2
+            ? new GeoLineStringDto(routePoints.Select(p => new[] { p[0], p[1] }).ToArray())
+            : null;
+
         // Tags have no field yet, so an edit keeps the trail's existing ones.
         var request = new CityTrailRequest(name, description, parkOrRegion, difficulty, lengthMiles,
-            elevationGainFeet, durationMinutes, new GeoPointDto(latitude!.Value, longitude!.Value), Trail?.Tags);
+            elevationGainFeet, durationMinutes, new GeoPointDto(latitude!.Value, longitude!.Value), Trail?.Tags, path);
         var saved = await CallApiAsync(api => Trail is null
             ? api.CreateCityTrailAsync(request)
             : api.UpdateCityTrailAsync(Trail.Id, request));
         saving = false;
         if (saved is not null)
             DialogService.Close(saved);
+    }
+
+    private async ValueTask DisposeEditorMapAsync()
+    {
+        var map = editorMap;
+        editorMap = null;
+        if (map is null) return;
+        try
+        {
+            await map.InvokeVoidAsync("dispose");
+            await map.DisposeAsync();
+        }
+        catch (JSDisconnectedException) { }
+        catch (JSException) { }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        disposed = true;
+        await DisposeEditorMapAsync();
+        selfRef?.Dispose();
+        if (module is not null)
+        {
+            try { await module.DisposeAsync(); }
+            catch (JSDisconnectedException) { }
+        }
     }
 }

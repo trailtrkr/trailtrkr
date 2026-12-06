@@ -1,0 +1,161 @@
+@page "/admin/presets"
+@attribute [Authorize(Roles = TrailTrkrRoles.Admin)]
+@inherits ApiComponentBase
+@using TrailTrkr.Web.Auth
+@inject DialogService DialogService
+@inject NotificationService NotificationService
+
+<PageTitle>Report presets • TrailTrkr</PageTitle>
+
+<RadzenText TextStyle="TextStyle.H4" TagName="TagName.H1">Report presets &amp; species tags</RadzenText>
+<RadzenText TextStyle="TextStyle.Body1" class="rz-mb-4">
+    Manage the preset condition / phenomenon types and flora, fauna, and fungi species tags hikers choose from in the mobile app.
+</RadzenText>
+
+<RadzenTabs>
+    <Tabs>
+        <RadzenTabsItem Text="Condition / Phenomenon Types">
+            <RadzenStack Orientation="Orientation.Horizontal" JustifyContent="JustifyContent.SpaceBetween" AlignItems="AlignItems.Center" class="rz-mb-3">
+                <RadzenText TextStyle="TextStyle.Body2" class="rz-m-0">
+                    Categories shown under "Condition / Phenomenon Type" when hikers report trail breaks, weather, or landscape events.
+                </RadzenText>
+                <RadzenButton Text="Add condition type" Icon="add" Click="@(() => EditConditionTypeAsync(null))" />
+            </RadzenStack>
+
+            <RadzenDataGrid TItem="ConditionTypeDto" Data="@conditionTypes" IsLoading="@(conditionTypes is null && ApiError is null)"
+                            AllowSorting="true" AllowFiltering="true" FilterMode="FilterMode.Simple"
+                            AllowPaging="true" PageSize="15" EmptyText="No condition types configured.">
+                <Columns>
+                    <RadzenDataGridColumn Property="@nameof(ConditionTypeDto.Name)" Title="Name" />
+                    <RadzenDataGridColumn Property="@nameof(ConditionTypeDto.Code)" Title="Code" Width="210px" />
+                    <RadzenDataGridColumn Property="@nameof(ConditionTypeDto.Description)" Title="Description" Sortable="false" />
+                    <RadzenDataGridColumn Width="170px" Sortable="false" Filterable="false">
+                        <Template Context="item">
+                            <RadzenStack Orientation="Orientation.Horizontal" Gap="0.25rem">
+                                <RadzenButton Text="Edit" Icon="edit" Size="ButtonSize.Small" Variant="Variant.Text"
+                                              Click="@(() => EditConditionTypeAsync(item))" />
+                                <RadzenButton Icon="delete" Size="ButtonSize.Small" Variant="Variant.Text" ButtonStyle="ButtonStyle.Danger"
+                                              aria-label="@($"Delete {item.Name}")" Click="@(() => DeleteConditionTypeAsync(item))" />
+                            </RadzenStack>
+                        </Template>
+                    </RadzenDataGridColumn>
+                </Columns>
+            </RadzenDataGrid>
+        </RadzenTabsItem>
+
+        <RadzenTabsItem Text="Flora, Fauna & Fungi Species">
+            <RadzenStack Orientation="Orientation.Horizontal" JustifyContent="JustifyContent.SpaceBetween" AlignItems="AlignItems.Center" class="rz-mb-3">
+                <RadzenText TextStyle="TextStyle.Body2" class="rz-m-0">
+                    Species tags hikers search and select when recording flora, fauna, and fungi sightings.
+                </RadzenText>
+                <RadzenButton Text="Add species tag" Icon="add" Click="@(() => EditSpeciesAsync(null))" />
+            </RadzenStack>
+
+            <RadzenDataGrid TItem="SpeciesDto" Data="@speciesList" IsLoading="@(speciesList is null && ApiError is null)"
+                            AllowSorting="true" AllowFiltering="true" FilterMode="FilterMode.Simple"
+                            AllowPaging="true" PageSize="15" EmptyText="No species tags configured.">
+                <Columns>
+                    <RadzenDataGridColumn Property="@nameof(SpeciesDto.CommonName)" Title="Common name" />
+                    <RadzenDataGridColumn Property="@nameof(SpeciesDto.ScientificName)" Title="Scientific name" />
+                    <RadzenDataGridColumn Property="@nameof(SpeciesDto.TaxonomicGroup)" Title="Category / Group" Width="190px" />
+                    <RadzenDataGridColumn Property="@nameof(SpeciesDto.Description)" Title="Description" Sortable="false" />
+                    <RadzenDataGridColumn Width="170px" Sortable="false" Filterable="false">
+                        <Template Context="item">
+                            <RadzenStack Orientation="Orientation.Horizontal" Gap="0.25rem">
+                                <RadzenButton Text="Edit" Icon="edit" Size="ButtonSize.Small" Variant="Variant.Text"
+                                              Click="@(() => EditSpeciesAsync(item))" />
+                                <RadzenButton Icon="delete" Size="ButtonSize.Small" Variant="Variant.Text" ButtonStyle="ButtonStyle.Danger"
+                                              aria-label="@($"Delete {item.CommonName ?? item.ScientificName}")" Click="@(() => DeleteSpeciesAsync(item))" />
+                            </RadzenStack>
+                        </Template>
+                    </RadzenDataGridColumn>
+                </Columns>
+            </RadzenDataGrid>
+        </RadzenTabsItem>
+    </Tabs>
+</RadzenTabs>
+
+@code {
+    private IReadOnlyList<ConditionTypeDto>? conditionTypes;
+    private IReadOnlyList<SpeciesDto>? speciesList;
+
+    protected override async Task OnInitializedAsync()
+    {
+        conditionTypes = await CallApiAsync(api => api.GetConditionTypesAsync());
+        speciesList = await CallApiAsync(api => api.GetAdminSpeciesAsync());
+    }
+
+    private async Task EditConditionTypeAsync(ConditionTypeDto? existing)
+    {
+        var result = await DialogService.OpenAsync<ConditionTypeDialog>(
+            existing is null ? "Add condition / phenomenon type" : $"Edit {existing.Name}",
+            new() { [nameof(ConditionTypeDialog.ConditionType)] = existing! },
+            new DialogOptions { Width = "540px" });
+
+        if (result is not ConditionTypeDto saved)
+            return;
+
+        conditionTypes = (conditionTypes ?? [])
+            .Where(c => c.Id != saved.Id)
+            .Append(saved)
+            .OrderBy(c => c.Name)
+            .ToList();
+        NotificationService.Notify(NotificationSeverity.Success,
+            existing is null ? "Condition type added" : "Condition type updated",
+            $"{saved.Name} ({saved.Code}) is now live in the mobile app.");
+    }
+
+    private async Task DeleteConditionTypeAsync(ConditionTypeDto item)
+    {
+        var confirmed = await DialogService.Confirm(
+            $"Delete \"{item.Name}\" ({item.Code})? Types already referenced by reports cannot be deleted.",
+            "Delete condition type",
+            new ConfirmOptions { OkButtonText = "Delete", CancelButtonText = "Cancel" });
+        if (confirmed != true)
+            return;
+
+        if (await CallApiAsync(api => api.DeleteConditionTypeAsync(item.Id)))
+        {
+            conditionTypes = (conditionTypes ?? []).Where(c => c.Id != item.Id).ToList();
+            NotificationService.Notify(NotificationSeverity.Success, "Condition type deleted", item.Name);
+        }
+    }
+
+    private async Task EditSpeciesAsync(SpeciesDto? existing)
+    {
+        var label = existing?.CommonName ?? existing?.ScientificName ?? "species";
+        var result = await DialogService.OpenAsync<SpeciesDialog>(
+            existing is null ? "Add species tag" : $"Edit {label}",
+            new() { [nameof(SpeciesDialog.Species)] = existing! },
+            new DialogOptions { Width = "560px" });
+
+        if (result is not SpeciesDto saved)
+            return;
+
+        speciesList = (speciesList ?? [])
+            .Where(s => s.Id != saved.Id)
+            .Append(saved)
+            .OrderBy(s => s.CommonName ?? s.ScientificName)
+            .ToList();
+        NotificationService.Notify(NotificationSeverity.Success,
+            existing is null ? "Species tag added" : "Species tag updated",
+            $"{saved.CommonName ?? saved.ScientificName} is now available for hikers to tag.");
+    }
+
+    private async Task DeleteSpeciesAsync(SpeciesDto item)
+    {
+        var label = item.CommonName ?? item.ScientificName;
+        var confirmed = await DialogService.Confirm(
+            $"Delete \"{label}\" ({item.ScientificName})? Species already used in observations cannot be deleted.",
+            "Delete species tag",
+            new ConfirmOptions { OkButtonText = "Delete", CancelButtonText = "Cancel" });
+        if (confirmed != true)
+            return;
+
+        if (await CallApiAsync(api => api.DeleteSpeciesAsync(item.Id)))
+        {
+            speciesList = (speciesList ?? []).Where(s => s.Id != item.Id).ToList();
+            NotificationService.Notify(NotificationSeverity.Success, "Species tag deleted", label);
+        }
+    }
+}

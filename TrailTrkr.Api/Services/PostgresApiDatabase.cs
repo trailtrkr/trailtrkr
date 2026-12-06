@@ -403,6 +403,62 @@ public sealed class PostgresApiDatabase(string connectionString, IMediaStore med
         return list;
     }
 
+    public async Task<ConditionTypeDto> CreateConditionTypeAsync(ConditionTypeRequest req, CancellationToken ct)
+    {
+        var id = Guid.NewGuid();
+        var code = req.Code.Trim().ToUpperInvariant();
+        var name = req.Name.Trim();
+        var desc = string.IsNullOrWhiteSpace(req.Description) ? null : req.Description.Trim();
+
+        await using var conn = await OpenConnectionAsync(ct);
+        await using var cmd = new NpgsqlCommand("""
+            INSERT INTO condition_types (id, code, name, description)
+            VALUES (@id, @code, @name, @desc);
+            """, conn);
+        cmd.Parameters.AddWithValue("@id", id);
+        cmd.Parameters.AddWithValue("@code", code);
+        cmd.Parameters.AddWithValue("@name", name);
+        cmd.Parameters.Add("@desc", NpgsqlDbType.Text).Value = (object?)desc ?? DBNull.Value;
+        await cmd.ExecuteNonQueryAsync(ct);
+        return new ConditionTypeDto(id, code, name, desc);
+    }
+
+    public async Task<ConditionTypeDto?> UpdateConditionTypeAsync(Guid id, ConditionTypeRequest req, CancellationToken ct)
+    {
+        var code = req.Code.Trim().ToUpperInvariant();
+        var name = req.Name.Trim();
+        var desc = string.IsNullOrWhiteSpace(req.Description) ? null : req.Description.Trim();
+
+        await using var conn = await OpenConnectionAsync(ct);
+        await using var cmd = new NpgsqlCommand("""
+            UPDATE condition_types
+            SET code = @code, name = @name, description = @desc
+            WHERE id = @id;
+            """, conn);
+        cmd.Parameters.AddWithValue("@id", id);
+        cmd.Parameters.AddWithValue("@code", code);
+        cmd.Parameters.AddWithValue("@name", name);
+        cmd.Parameters.Add("@desc", NpgsqlDbType.Text).Value = (object?)desc ?? DBNull.Value;
+        return await cmd.ExecuteNonQueryAsync(ct) > 0
+            ? new ConditionTypeDto(id, code, name, desc)
+            : null;
+    }
+
+    public async Task<(bool Found, bool InUse)> DeleteConditionTypeAsync(Guid id, CancellationToken ct)
+    {
+        await using var conn = await OpenConnectionAsync(ct);
+        await using var cmd = new NpgsqlCommand("DELETE FROM condition_types WHERE id = @id;", conn);
+        cmd.Parameters.AddWithValue("@id", id);
+        try
+        {
+            return (await cmd.ExecuteNonQueryAsync(ct) > 0, false);
+        }
+        catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.ForeignKeyViolation)
+        {
+            return (true, true);
+        }
+    }
+
     public async Task<IReadOnlyList<SpeciesDto>> SearchSpeciesAsync(string? query, CancellationToken ct)
     {
         await using var conn = await OpenConnectionAsync(ct);
@@ -414,7 +470,7 @@ public sealed class PostgresApiDatabase(string connectionString, IMediaStore med
                OR COALESCE(common_name, '') ILIKE @qLike
                OR COALESCE(taxonomic_group, '') ILIKE @qLike
             ORDER BY COALESCE(common_name, scientific_name)
-            LIMIT 40;
+            LIMIT 100;
             """, conn);
         var trimmed = string.IsNullOrWhiteSpace(query) ? null : query.Trim();
         cmd.Parameters.Add("@q", NpgsqlDbType.Text).Value = (object?)trimmed ?? DBNull.Value;
@@ -425,6 +481,92 @@ public sealed class PostgresApiDatabase(string connectionString, IMediaStore med
         while (await r.ReadAsync(ct))
             list.Add(ReadSpecies(r, 0));
         return list;
+    }
+
+    public async Task<IReadOnlyList<SpeciesDto>> GetAllSpeciesAsync(CancellationToken ct)
+    {
+        await using var conn = await OpenConnectionAsync(ct);
+        await using var cmd = new NpgsqlCommand("""
+            SELECT id, scientific_name, common_name, taxonomic_group, description, created_at, updated_at
+            FROM species
+            ORDER BY COALESCE(common_name, scientific_name), scientific_name;
+            """, conn);
+        var list = new List<SpeciesDto>();
+        await using var r = await cmd.ExecuteReaderAsync(ct);
+        while (await r.ReadAsync(ct))
+            list.Add(ReadSpecies(r, 0));
+        return list;
+    }
+
+    public async Task<SpeciesDto> CreateSpeciesAsync(SpeciesRequest req, CancellationToken ct)
+    {
+        var id = Guid.NewGuid();
+        var now = DateTime.UtcNow;
+        var sci = req.ScientificName.Trim();
+        var common = string.IsNullOrWhiteSpace(req.CommonName) ? null : req.CommonName.Trim();
+        var group = string.IsNullOrWhiteSpace(req.TaxonomicGroup) ? null : req.TaxonomicGroup.Trim();
+        var desc = string.IsNullOrWhiteSpace(req.Description) ? null : req.Description.Trim();
+
+        await using var conn = await OpenConnectionAsync(ct);
+        await using var cmd = new NpgsqlCommand("""
+            INSERT INTO species (id, scientific_name, common_name, taxonomic_group, description, created_at, updated_at)
+            VALUES (@id, @sci, @common, @grp, @desc, @now, @now);
+            """, conn);
+        cmd.Parameters.AddWithValue("@id", id);
+        cmd.Parameters.AddWithValue("@sci", sci);
+        cmd.Parameters.Add("@common", NpgsqlDbType.Varchar).Value = (object?)common ?? DBNull.Value;
+        cmd.Parameters.Add("@grp", NpgsqlDbType.Varchar).Value = (object?)group ?? DBNull.Value;
+        cmd.Parameters.Add("@desc", NpgsqlDbType.Text).Value = (object?)desc ?? DBNull.Value;
+        cmd.Parameters.AddWithValue("@now", now);
+        await cmd.ExecuteNonQueryAsync(ct);
+        return new SpeciesDto(id, sci, common, group, desc, now, now);
+    }
+
+    public async Task<SpeciesDto?> UpdateSpeciesAsync(Guid id, SpeciesRequest req, CancellationToken ct)
+    {
+        var now = DateTime.UtcNow;
+        var sci = req.ScientificName.Trim();
+        var common = string.IsNullOrWhiteSpace(req.CommonName) ? null : req.CommonName.Trim();
+        var group = string.IsNullOrWhiteSpace(req.TaxonomicGroup) ? null : req.TaxonomicGroup.Trim();
+        var desc = string.IsNullOrWhiteSpace(req.Description) ? null : req.Description.Trim();
+
+        await using var conn = await OpenConnectionAsync(ct);
+        await using var cmd = new NpgsqlCommand("""
+            UPDATE species
+            SET scientific_name = @sci,
+                common_name = @common,
+                taxonomic_group = @grp,
+                description = @desc,
+                updated_at = @now
+            WHERE id = @id
+            RETURNING created_at;
+            """, conn);
+        cmd.Parameters.AddWithValue("@id", id);
+        cmd.Parameters.AddWithValue("@sci", sci);
+        cmd.Parameters.Add("@common", NpgsqlDbType.Varchar).Value = (object?)common ?? DBNull.Value;
+        cmd.Parameters.Add("@grp", NpgsqlDbType.Varchar).Value = (object?)group ?? DBNull.Value;
+        cmd.Parameters.Add("@desc", NpgsqlDbType.Text).Value = (object?)desc ?? DBNull.Value;
+        cmd.Parameters.AddWithValue("@now", now);
+
+        var createdObj = await cmd.ExecuteScalarAsync(ct);
+        return createdObj is DateTime createdAt
+            ? new SpeciesDto(id, sci, common, group, desc, createdAt, now)
+            : null;
+    }
+
+    public async Task<(bool Found, bool InUse)> DeleteSpeciesAsync(Guid id, CancellationToken ct)
+    {
+        await using var conn = await OpenConnectionAsync(ct);
+        await using var cmd = new NpgsqlCommand("DELETE FROM species WHERE id = @id;", conn);
+        cmd.Parameters.AddWithValue("@id", id);
+        try
+        {
+            return (await cmd.ExecuteNonQueryAsync(ct) > 0, false);
+        }
+        catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.ForeignKeyViolation)
+        {
+            return (true, true);
+        }
     }
 
     public async Task<IReadOnlyList<SafetyFactorDto>> GetSafetyFactorsAsync(CancellationToken ct)
@@ -770,13 +912,16 @@ public sealed class PostgresApiDatabase(string connectionString, IMediaStore med
         await using var tx = await conn.BeginTransactionAsync(ct);
 
         Guid previousStatusId;
+        string reportTypeCode;
         int currentReviewCount;
         await using (var check = new NpgsqlCommand("""
             SELECT r.report_status_id,
+                   rt.code,
                    (SELECT COUNT(*)::int FROM report_reviews rv WHERE rv.report_id = r.id)
             FROM reports r
+            JOIN report_types rt ON rt.id = r.report_type_id
             WHERE r.id = @id
-            FOR UPDATE;
+            FOR UPDATE OF r;
             """, conn, tx))
         {
             check.Parameters.AddWithValue("@id", observationId);
@@ -784,7 +929,8 @@ public sealed class PostgresApiDatabase(string connectionString, IMediaStore med
             if (!await r.ReadAsync(ct))
                 return (false, false, []);
             previousStatusId = r.GetGuid(0);
-            currentReviewCount = r.GetInt32(1);
+            reportTypeCode = r.GetString(1);
+            currentReviewCount = r.GetInt32(2);
         }
 
         var currentVersion = (uint)(1 + currentReviewCount);
@@ -797,12 +943,98 @@ public sealed class PostgresApiDatabase(string connectionString, IMediaStore med
         var nextSeq = currentReviewCount + 1;
         var now = DateTime.UtcNow;
 
-        await using (var upd = new NpgsqlCommand("""
-            UPDATE reports
-            SET report_status_id = @newStatus, updated_at = @now
-            WHERE id = @id;
-            """, conn, tx))
+        if (decision.Details is { } d)
         {
+            if (d.Location is { } loc && !loc.IsValid())
+                throw new ArgumentException("Invalid WGS84 coordinates.");
+            if (!Enum.IsDefined(d.Visibility))
+                throw new ArgumentException("Unknown visibility.");
+            if (d.TrailId is Guid tid && !await ExistsAsync(conn, tx, "trails", tid, ct))
+                throw new ArgumentException("Unknown trail_id.");
+
+            await using (var upd = new NpgsqlCommand("""
+                UPDATE reports
+                SET report_status_id = @newStatus,
+                    trail_id = @tid,
+                    location = CASE WHEN @lon IS NULL OR @lat IS NULL THEN location ELSE ST_SetSRID(ST_MakePoint(@lon, @lat), 4326) END,
+                    visibility = @vis,
+                    updated_at = @now
+                WHERE id = @id;
+                """, conn, tx))
+            {
+                upd.Parameters.AddWithValue("@newStatus", decision.NewStatusId);
+                upd.Parameters.Add("@tid", NpgsqlDbType.Uuid).Value = (object?)d.TrailId ?? DBNull.Value;
+                upd.Parameters.Add("@lon", NpgsqlDbType.Double).Value = d.Location is { } pt ? pt.Longitude : DBNull.Value;
+                upd.Parameters.Add("@lat", NpgsqlDbType.Double).Value = d.Location is { } pt2 ? pt2.Latitude : DBNull.Value;
+                upd.Parameters.AddWithValue("@vis", (int)d.Visibility);
+                upd.Parameters.AddWithValue("@now", now);
+                upd.Parameters.AddWithValue("@id", observationId);
+                await upd.ExecuteNonQueryAsync(ct);
+            }
+
+            if (reportTypeCode == ReportTypeCodes.WildlifeObservation)
+            {
+                if (d.SpeciesId is Guid sid && !await ExistsAsync(conn, tx, "species", sid, ct))
+                    throw new ArgumentException("Unknown species_id.");
+
+                var validCount = d.Count is > 0 ? d.Count : null;
+                DateTime? obsUtc = d.ObservedAt is { } obs
+                    ? (obs.Kind == DateTimeKind.Unspecified ? DateTime.SpecifyKind(obs, DateTimeKind.Utc) : obs.ToUniversalTime())
+                    : null;
+
+                await using var wcmd = new NpgsqlCommand("""
+                    UPDATE wildlife_observations
+                    SET species_id = @sid,
+                        tentative_species_name = @tent,
+                        count = @cnt,
+                        observed_at = COALESCE(@obs, observed_at),
+                        notes = @notes,
+                        is_sensitive = @sens,
+                        is_invasive = @inv
+                    WHERE report_id = @id;
+                    """, conn, tx);
+                wcmd.Parameters.AddWithValue("@id", observationId);
+                wcmd.Parameters.Add("@sid", NpgsqlDbType.Uuid).Value = (object?)d.SpeciesId ?? DBNull.Value;
+                wcmd.Parameters.Add("@tent", NpgsqlDbType.Varchar).Value = string.IsNullOrWhiteSpace(d.TentativeSpeciesName) ? DBNull.Value : d.TentativeSpeciesName.Trim();
+                wcmd.Parameters.Add("@cnt", NpgsqlDbType.Integer).Value = (object?)validCount ?? DBNull.Value;
+                wcmd.Parameters.Add("@obs", NpgsqlDbType.TimestampTz).Value = (object?)obsUtc ?? DBNull.Value;
+                wcmd.Parameters.Add("@notes", NpgsqlDbType.Text).Value = string.IsNullOrWhiteSpace(d.Notes) ? DBNull.Value : d.Notes.Trim();
+                wcmd.Parameters.AddWithValue("@sens", d.IsSensitive);
+                wcmd.Parameters.AddWithValue("@inv", d.IsInvasive);
+                await wcmd.ExecuteNonQueryAsync(ct);
+            }
+            else if (reportTypeCode == ReportTypeCodes.TrailCondition)
+            {
+                if (d.ConditionTypeId is not Guid ctid || !await ExistsAsync(conn, tx, "condition_types", ctid, ct))
+                    throw new ArgumentException("Unknown condition_type_id.");
+                if (string.IsNullOrWhiteSpace(d.ConditionDescription))
+                    throw new ArgumentException("Condition description is required.");
+
+                DateTime? obsUtc = d.ObservedAt is { } obs
+                    ? (obs.Kind == DateTimeKind.Unspecified ? DateTime.SpecifyKind(obs, DateTimeKind.Utc) : obs.ToUniversalTime())
+                    : null;
+
+                await using var ccmd = new NpgsqlCommand("""
+                    UPDATE trail_condition_reports
+                    SET condition_type_id = @ctid,
+                        description = @desc,
+                        observed_at = @obs
+                    WHERE report_id = @id;
+                    """, conn, tx);
+                ccmd.Parameters.AddWithValue("@id", observationId);
+                ccmd.Parameters.AddWithValue("@ctid", ctid);
+                ccmd.Parameters.AddWithValue("@desc", d.ConditionDescription.Trim());
+                ccmd.Parameters.Add("@obs", NpgsqlDbType.TimestampTz).Value = (object?)obsUtc ?? DBNull.Value;
+                await ccmd.ExecuteNonQueryAsync(ct);
+            }
+        }
+        else
+        {
+            await using var upd = new NpgsqlCommand("""
+                UPDATE reports
+                SET report_status_id = @newStatus, updated_at = @now
+                WHERE id = @id;
+                """, conn, tx);
             upd.Parameters.AddWithValue("@newStatus", decision.NewStatusId);
             upd.Parameters.AddWithValue("@now", now);
             upd.Parameters.AddWithValue("@id", observationId);
@@ -1018,11 +1250,13 @@ public sealed class PostgresApiDatabase(string connectionString, IMediaStore med
             INSERT INTO trails
                 (id, trail_source_id, external_trail_id, owner_user_id, name, description, park_or_region,
                  length_miles, difficulty, elevation_gain_feet, estimated_duration_minutes, tags,
-                 trailhead, created_at, updated_at)
+                 trailhead, path, created_at, updated_at)
             VALUES
                 (@id, @source, @id::text, @ownerId, @name, @desc, @park,
                  @len, @diff, @elev, @dur, @tags,
-                 ST_SetSRID(ST_MakePoint(@lon, @lat), 4326), now(), now());
+                 ST_SetSRID(ST_MakePoint(@lon, @lat), 4326),
+                 CASE WHEN @wkt IS NULL THEN NULL ELSE ST_GeomFromText(@wkt, 4326) END,
+                 now(), now());
             """, conn);
         cmd.Parameters.AddWithValue("@id", id);
         cmd.Parameters.AddWithValue("@source", TrailSources.City);
@@ -1040,7 +1274,9 @@ public sealed class PostgresApiDatabase(string connectionString, IMediaStore med
             UPDATE trails
             SET name = @name, description = @desc, park_or_region = @park, length_miles = @len,
                 difficulty = @diff, elevation_gain_feet = @elev, estimated_duration_minutes = @dur, tags = @tags,
-                trailhead = ST_SetSRID(ST_MakePoint(@lon, @lat), 4326), updated_at = now()
+                trailhead = ST_SetSRID(ST_MakePoint(@lon, @lat), 4326),
+                path = CASE WHEN @wkt IS NULL THEN NULL ELSE ST_GeomFromText(@wkt, 4326) END,
+                updated_at = now()
             WHERE id = @id AND trail_source_id = @source;
             """, conn);
         cmd.Parameters.AddWithValue("@id", id);
@@ -1085,16 +1321,22 @@ public sealed class PostgresApiDatabase(string connectionString, IMediaStore med
 
     private static void AddCityTrailParameters(NpgsqlCommand cmd, CityTrailRequest req)
     {
+        var coords = req.Path?.Coordinates is { Length: > 0 } raw ? NormalizeLineCoordinates(raw) : [];
+        var wkt = coords.Length >= 2 ? BuildLineStringWkt(coords) : null;
+        var lengthMiles = req.LengthMiles
+            ?? (coords.Length >= 2 ? Math.Max(0.001m, Math.Round((decimal)MeasureMiles(coords), 3)) : (decimal?)null);
+
         cmd.Parameters.AddWithValue("@name", req.Name.Trim());
         cmd.Parameters.Add("@desc", NpgsqlDbType.Text).Value = string.IsNullOrWhiteSpace(req.Description) ? DBNull.Value : req.Description.Trim();
         cmd.Parameters.Add("@park", NpgsqlDbType.Varchar).Value = string.IsNullOrWhiteSpace(req.ParkOrRegion) ? DBNull.Value : req.ParkOrRegion.Trim();
-        cmd.Parameters.Add("@len", NpgsqlDbType.Numeric).Value = (object?)req.LengthMiles ?? DBNull.Value;
+        cmd.Parameters.Add("@len", NpgsqlDbType.Numeric).Value = (object?)lengthMiles ?? DBNull.Value;
         cmd.Parameters.AddWithValue("@diff", (int)req.Difficulty);
         cmd.Parameters.Add("@elev", NpgsqlDbType.Integer).Value = (object?)req.ElevationGainFeet ?? DBNull.Value;
         cmd.Parameters.Add("@dur", NpgsqlDbType.Integer).Value = (object?)req.EstimatedDurationMinutes ?? DBNull.Value;
         cmd.Parameters.Add("@tags", NpgsqlDbType.Array | NpgsqlDbType.Text).Value = NormalizeTags(req.Tags);
         cmd.Parameters.AddWithValue("@lon", req.Trailhead.Longitude);
         cmd.Parameters.AddWithValue("@lat", req.Trailhead.Latitude);
+        cmd.Parameters.Add("@wkt", NpgsqlDbType.Text).Value = (object?)wkt ?? DBNull.Value;
     }
 
     private static async Task<(bool Found, Guid? OwnerUserId)> GetCustomTrailOwnerAsync(
@@ -1431,7 +1673,7 @@ public sealed class PostgresApiDatabase(string connectionString, IMediaStore med
         return list.ToArray();
     }
 
-    private static double[][] NormalizeLineCoordinates(double[][] raw)
+    internal static double[][] NormalizeLineCoordinates(double[][] raw)
     {
         var list = new List<double[]>();
         foreach (var p in raw)

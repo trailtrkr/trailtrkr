@@ -49,4 +49,24 @@ public abstract class ApiComponentBase : ComponentBase
         }
         return null;
     }
+
+    /// <summary>Calls a void API endpoint as the signed-in user, returning false and setting ApiError on failure.</summary>
+    protected async Task<bool> CallApiAsync(Func<TrailApiClient, Task> call)
+    {
+        ApiError = null;
+        try
+        {
+            await call(await GetApiAsync());
+            return true;
+        }
+        catch (TrailApiException ex)
+        {
+            ApiError = ex.Message;
+        }
+        catch (HttpRequestException)
+        {
+            ApiError = "Can't reach the TrailTrkr service right now. Try again shortly.";
+        }
+        return false;
+    }
 }

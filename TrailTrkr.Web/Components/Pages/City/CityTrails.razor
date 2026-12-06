@@ -28,6 +28,18 @@
         <RadzenDataGridColumn Property="@nameof(TrailContractDto.ParkOrRegion)" Title="Park or region" />
         <RadzenDataGridColumn Property="@nameof(TrailContractDto.Difficulty)" Title="Difficulty" Filterable="false" />
         <RadzenDataGridColumn Property="@nameof(TrailContractDto.LengthMiles)" Title="Miles" FormatString="{0:0.0}" Filterable="false" />
+        <RadzenDataGridColumn Title="Navigation" Width="150px" Sortable="false" Filterable="false">
+            <Template Context="trail">
+                @if (trail.Path?.Coordinates is { Length: >= 2 } coords)
+                {
+                    <RadzenBadge Text="@($"Route ({coords.Length} pts)")" BadgeStyle="BadgeStyle.Success" />
+                }
+                else
+                {
+                    <RadzenBadge Text="Trailhead only" BadgeStyle="BadgeStyle.Light" />
+                }
+            </Template>
+        </RadzenDataGridColumn>
         <RadzenDataGridColumn Property="@nameof(TrailContractDto.UpdatedAt)" Title="Updated" FormatString="{0:d}" Filterable="false" />
         <RadzenDataGridColumn Width="110px" Sortable="false" Filterable="false">
             <Template Context="trail">
@@ -51,7 +63,7 @@
     private async Task EditAsync(TrailContractDto? trail)
     {
         var result = await DialogService.OpenAsync<CityTrailDialog>(trail is null ? "Add trail" : $"Edit {trail.Name}",
-            new() { [nameof(CityTrailDialog.Trail)] = trail! }, new DialogOptions { Width = "640px" });
+            new() { [nameof(CityTrailDialog.Trail)] = trail! }, new DialogOptions { Width = "980px", Style = "max-width: 95vw;" });
         if (result is not TrailContractDto saved)
             return;
 

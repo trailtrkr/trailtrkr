@@ -55,6 +55,20 @@ function savedFeatures(trails) {
     })));
 }
 
+function reportFeatures(reports) {
+    if (!Array.isArray(reports)) return collection([]);
+    return collection(reports.map(r => point([r.longitude, r.latitude], {
+        id: r.id,
+        title: r.title,
+        category: r.category,
+        status: r.status,
+        summary: r.summary,
+        submitted: r.submitted,
+        color: r.color || "#d97706",
+        detailUrl: r.detailUrl || ""
+    })));
+}
+
 function addLine(map, id, source, color, width) {
     map.addLayer({
         id, source, type: "line", filter: ["==", ["geometry-type"], "LineString"],
@@ -103,27 +117,47 @@ export function createMap(container, receiver) {
 
     function showPopup(lngLat, feature) {
         const body = document.createElement("div");
-        const name = document.createElement("strong");
-        name.textContent = feature.properties.name;
-        body.append(name);
-        if (feature.source === "trailheads") {
-            const link = document.createElement("a");
-            link.href = "trail/" + encodeURIComponent(feature.properties.id);
-            link.textContent = "Trail details";
-            body.append(link);
+        if (feature.source === "reports") {
+            const title = document.createElement("strong");
+            title.textContent = feature.properties.title;
+            body.append(title);
+            const meta = document.createElement("span");
+            meta.textContent = `${feature.properties.category} · ${feature.properties.status} · ${feature.properties.submitted}`;
+            body.append(meta);
+            if (feature.properties.summary) {
+                const summary = document.createElement("span");
+                summary.textContent = feature.properties.summary;
+                body.append(summary);
+            }
+            if (feature.properties.detailUrl) {
+                const link = document.createElement("a");
+                link.href = feature.properties.detailUrl;
+                link.textContent = "Open trail & feed";
+                body.append(link);
+            }
         } else {
-            const distance = document.createElement("span");
-            const miles = Number(feature.properties.lengthMiles);
-            distance.textContent = useMetric ? (miles * 1.609344).toFixed(2) + " km" : miles.toFixed(2) + " mi";
-            body.append(distance);
+            const name = document.createElement("strong");
+            name.textContent = feature.properties.name;
+            body.append(name);
+            if (feature.source === "trailheads" || feature.source === "official-routes") {
+                const link = document.createElement("a");
+                link.href = "trail/" + encodeURIComponent(feature.properties.id);
+                link.textContent = "Trail details";
+                body.append(link);
+            } else {
+                const distance = document.createElement("span");
+                const miles = Number(feature.properties.lengthMiles);
+                distance.textContent = useMetric ? (miles * 1.609344).toFixed(2) + " km" : miles.toFixed(2) + " mi";
+                body.append(distance);
+            }
         }
         popup?.remove();
-        popup = new mapboxgl.Popup({ className: "trail-map-popup", maxWidth: "230px" })
+        popup = new mapboxgl.Popup({ className: "trail-map-popup", maxWidth: "240px" })
             .setLngLat(lngLat).setDOMContent(body).addTo(map);
     }
 
     return {
-        async start(trailheads, trails, metric) {
+        async start(trailheads, trails, metric, reports = []) {
             useMetric = metric;
             if (!publicAccessToken.trim().startsWith("pk.")) {
                 return "Add your Mapbox public token to wwwroot/mapbox-config.js, then rebuild TrailTrkr.";
@@ -144,15 +178,33 @@ export function createMap(container, receiver) {
                 map.addControl(new mapboxgl.NavigationControl(), "top-right");
                 map.addControl(new mapboxgl.ScaleControl({ unit: metric ? "metric" : "imperial" }), "bottom-left");
                 const heads = trailheads.map(t => point([t.longitude, t.latitude], { id: t.id, name: t.name }));
+                const officialRoutes = trailheads
+                    .filter(t => Array.isArray(t.routeCoordinates) && t.routeCoordinates.length >= 2)
+                    .map(t => ({
+                        type: "Feature",
+                        properties: { id: t.id, name: t.name },
+                        geometry: { type: "LineString", coordinates: displayPath(t.routeCoordinates) }
+                    }));
                 map.addSource("trailheads", { type: "geojson", data: collection(heads) });
+                map.addSource("official-routes", { type: "geojson", data: collection(officialRoutes) });
                 map.addSource("saved", { type: "geojson", data: savedFeatures(trails) });
+                map.addSource("reports", { type: "geojson", data: reportFeatures(reports) });
                 map.addSource("draft", { type: "geojson", data: collection([]) });
                 map.addSource("nav-route", { type: "geojson", data: collection([]) });
                 map.addSource("recorded-track", { type: "geojson", data: collection([]) });
                 map.addSource("user-location", { type: "geojson", data: collection([]) });
+                addLine(map, "official-casing", "official-routes", "#ffffff", 6);
+                addLine(map, "official-route", "official-routes", "#244d3c", 3.5);
                 addLine(map, "saved-casing", "saved", "#ffffff", 7);
                 addLine(map, "saved-route", "saved", "#1b684f", 4);
                 addPoints(map, "trailheads", "trailheads", "#244d3c", 7);
+                map.addLayer({
+                    id: "report-points", source: "reports", type: "circle",
+                    paint: {
+                        "circle-color": ["get", "color"], "circle-radius": 7,
+                        "circle-stroke-width": 2, "circle-stroke-color": "#ffffff"
+                    }
+                });
                 addLine(map, "nav-route-casing", "nav-route", "#ffffff", 8);
                 addLine(map, "nav-route-line", "nav-route", "#1b684f", 4.5);
                 addLine(map, "recorded-track-line", "recorded-track", "#0ea5e9", 3.5);
@@ -182,7 +234,7 @@ export function createMap(container, receiver) {
                     }
                     const { x, y } = event.point;
                     const [hit] = map.queryRenderedFeatures([[x - 6, y - 6], [x + 6, y + 6]],
-                        { layers: ["trailheads", "saved-route"] });
+                        { layers: ["report-points", "trailheads", "official-route", "saved-route"] });
                     if (hit) showPopup(event.lngLat, hit);
                 });
                 observer = new ResizeObserver(() => map?.resize());
@@ -214,6 +266,10 @@ export function createMap(container, receiver) {
         setSaved(trails) {
             if (!map) return;
             map.getSource("saved")?.setData(savedFeatures(trails));
+        },
+        setReports(reports) {
+            if (!map) return;
+            map.getSource("reports")?.setData(reportFeatures(reports));
         },
         setUserLocation(longitude, latitude, follow = false) {
             if (!map) return;

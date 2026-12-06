@@ -1,0 +1,202 @@
+@using System.Globalization
+@implements IDisposable
+@inject ITrailService TrailService
+@inject IAuthService AuthService
+@inject NavigationManager Navigation
+
+@if (_isOpen)
+{
+    <div class="radial-nav-backdrop" @onclick="CloseMenu" aria-hidden="true"></div>
+}
+
+<nav class="radial-nav-root @(_isOpen ? "open" : "") @(!AuthService.IsAuthenticated ? "guest" : "")" aria-label="Primary Mobile Navigation">
+    @{
+        var items = BuildItems();
+    }
+
+    @for (var i = 0; i < items.Count; i++)
+    {
+        var item = items[i];
+        // Quarter-circle arc from straight up (0 deg) to straight left (90 deg) from the bottom-right corner.
+        var deg = items.Count == 1
+            ? 45.0
+            : 90.0 * i / (items.Count - 1);
+        var rad = deg * Math.PI / 180.0;
+        var rx = (-Math.Sin(rad)).ToString("0.####", CultureInfo.InvariantCulture);
+        var ry = (-Math.Cos(rad)).ToString("0.####", CultureInfo.InvariantCulture);
+        var delay = $"{i * 28}ms";
+        var active = IsActive(item);
+
+        <button type="button"
+                class="radial-nav-item @(active ? "active" : "") @(item.IsPrimaryAction ? "accent" : "")"
+                style="--rx: @rx; --ry: @ry; --delay: @delay;"
+                tabindex="@(_isOpen ? 0 : -1)"
+                aria-hidden="@(!_isOpen)"
+                @onclick="() => ActivateItem(item)">
+            <span class="radial-nav-label">@item.Label</span>
+            <span class="radial-nav-circle">
+                @switch (item.Icon)
+                {
+                    case "map":
+                        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true">
+                            <path d="m2 5 7-3 6 3 7-3v17l-7 3-6-3-7 3zM9 2v17m6-14v17"/>
+                        </svg>
+                        break;
+                    case "explore":
+                        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <circle cx="12" cy="12" r="10"/>
+                            <polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"/>
+                        </svg>
+                        break;
+                    case "hike":
+                        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10"/>
+                            <path d="m9 12 2 2 4-4"/>
+                        </svg>
+                        break;
+                    case "record":
+                        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/>
+                            <circle cx="12" cy="13" r="3"/>
+                        </svg>
+                        break;
+                    case "saved":
+                        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <path d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z"/>
+                        </svg>
+                        break;
+                    case "profile":
+                        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/>
+                            <circle cx="12" cy="7" r="4"/>
+                        </svg>
+                        break;
+                    default:
+                        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/>
+                            <polyline points="10 17 15 12 10 7"/>
+                            <line x1="15" y1="12" x2="3" y2="12"/>
+                        </svg>
+                        break;
+                }
+                @if (item.ShowBadgeDot)
+                {
+                    <span class="nav-badge-dot" aria-hidden="true"></span>
+                }
+            </span>
+        </button>
+    }
+
+    <button type="button"
+            class="radial-burger-btn @(_isOpen ? "open" : "")"
+            aria-expanded="@_isOpen"
+            aria-label="@(_isOpen ? "Close navigation menu" : "Open navigation menu")"
+            @onclick="ToggleMenu">
+        <span class="burger-lines" aria-hidden="true">
+            <span></span>
+            <span></span>
+            <span></span>
+        </span>
+        @if (!_isOpen && TrailService.IsRecording)
+        {
+            <span class="radial-burger-badge" aria-hidden="true"></span>
+        }
+    </button>
+</nav>
+
+@code {
+    private sealed record RadialItem(
+        string Label,
+        string Icon,
+        string? Href,
+        bool IsPrimaryAction = false,
+        bool ShowBadgeDot = false,
+        Action? OnAction = null);
+
+    private bool _isOpen;
+    private string _currentPath = "/";
+
+    protected override void OnInitialized()
+    {
+        UpdateCurrentPath(Navigation.Uri);
+        Navigation.LocationChanged += HandleLocationChanged;
+        TrailService.OnStateChanged += HandleStateChanged;
+        AuthService.OnAuthStateChanged += HandleStateChanged;
+    }
+
+    private IReadOnlyList<RadialItem> BuildItems()
+    {
+        if (!AuthService.IsAuthenticated)
+        {
+            return
+            [
+                new("Map", "map", "/"),
+                new("Explore", "explore", "/explore"),
+                new("Sign In", "signin", null, IsPrimaryAction: true, OnAction: OpenSignIn)
+            ];
+        }
+
+        return
+        [
+            new("Map", "map", "/"),
+            new("Explore", "explore", "/explore"),
+            new("Hike", "hike", "/hike", ShowBadgeDot: TrailService.IsRecording),
+            new("Report", "record", "/record", IsPrimaryAction: true),
+            new("Saved", "saved", "/saved"),
+            new("Profile", "profile", "/profile")
+        ];
+    }
+
+    private void ToggleMenu() => _isOpen = !_isOpen;
+    private void CloseMenu() => _isOpen = false;
+
+    private void ActivateItem(RadialItem item)
+    {
+        _isOpen = false;
+        if (item.OnAction is not null)
+        {
+            item.OnAction();
+            return;
+        }
+        if (item.Href is not null)
+            Navigation.NavigateTo(item.Href);
+    }
+
+    private void OpenSignIn()
+    {
+        Navigation.NavigateTo("/");
+        AuthService.ExitGuestMode();
+    }
+
+    private bool IsActive(RadialItem item)
+    {
+        if (item.Href is null) return false;
+        if (item.Href == "/")
+            return _currentPath == "/" || _currentPath.StartsWith("/map", StringComparison.OrdinalIgnoreCase);
+        return _currentPath.StartsWith(item.Href, StringComparison.OrdinalIgnoreCase);
+    }
+
+    private void UpdateCurrentPath(string uri)
+    {
+        var relative = Navigation.ToBaseRelativePath(uri);
+        var q = relative.IndexOf('?');
+        if (q >= 0) relative = relative[..q];
+        _currentPath = "/" + relative.TrimStart('/');
+    }
+
+    private void HandleLocationChanged(object? sender, Microsoft.AspNetCore.Components.Routing.LocationChangedEventArgs e)
+    {
+        _isOpen = false;
+        UpdateCurrentPath(e.Location);
+        InvokeAsync(StateHasChanged);
+    }
+
+    private void HandleStateChanged() => InvokeAsync(StateHasChanged);
+
+    public void Dispose()
+    {
+        Navigation.LocationChanged -= HandleLocationChanged;
+        TrailService.OnStateChanged -= HandleStateChanged;
+        AuthService.OnAuthStateChanged -= HandleStateChanged;
+    }
+}

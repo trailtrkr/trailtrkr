@@ -80,8 +80,14 @@ else
 
         <a class="trailhead-link" href="@($"map?trailhead={Uri.EscapeDataString(_trail.Id)}")">
             <span>
-                <strong>View trailhead on map</strong>
-                <small>@_trail.Latitude.ToString("0.0000")°, @_trail.Longitude.ToString("0.0000")°</small>
+                <strong>@(_trail.RouteCoordinates.Length >= 2 ? "View trail route on map" : "View trailhead on map")</strong>
+                <small>
+                    @if (_trail.RouteCoordinates.Length >= 2)
+                    {
+                        <span>@_trail.RouteCoordinates.Length waypoints · Turn-by-turn ready · </span>
+                    }
+                    @_trail.Latitude.ToString("0.0000")°, @_trail.Longitude.ToString("0.0000")°
+                </small>
             </span>
             <span aria-hidden="true">→</span>
         </a>
