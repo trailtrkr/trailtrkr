@@ -5,7 +5,8 @@ INSERT INTO "AspNetRoles" ("Id", "Name", "NormalizedName", "ConcurrencyStamp") V
     ('10000000-0000-0000-0000-000000000001', 'TrailUser', 'TRAILUSER', 'seed-role-trailuser'),
     ('10000000-0000-0000-0000-000000000002', 'Reviewer', 'REVIEWER', 'seed-role-reviewer'),
     ('10000000-0000-0000-0000-000000000003', 'Scientist', 'SCIENTIST', 'seed-role-scientist'),
-    ('10000000-0000-0000-0000-000000000004', 'Admin', 'ADMIN', 'seed-role-admin')
+    ('10000000-0000-0000-0000-000000000004', 'Admin', 'ADMIN', 'seed-role-admin'),
+    ('10000000-0000-0000-0000-000000000005', 'City', 'CITY', 'seed-role-city')
 ON CONFLICT DO NOTHING;
 
 INSERT INTO "AspNetUsers"
@@ -21,6 +22,9 @@ VALUES
     ('88888888-8888-8888-8888-888888888802', 'Purdue Ecological Lab', '2026-11-15T12:00:00Z',
      'scientist@trailtrkr.local', 'SCIENTIST@TRAILTRKR.LOCAL', 'scientist@trailtrkr.local', 'SCIENTIST@TRAILTRKR.LOCAL',
      TRUE, FALSE, FALSE, FALSE, 0),
+    ('88888888-8888-8888-8888-888888888803', 'City Parks Department', '2026-11-15T12:00:00Z',
+     'city@trailtrkr.local', 'CITY@TRAILTRKR.LOCAL', 'city@trailtrkr.local', 'CITY@TRAILTRKR.LOCAL',
+     TRUE, FALSE, FALSE, FALSE, 0),
     ('88888888-8888-8888-8888-888888888811', 'Maya Lin', '2026-11-15T12:00:00Z',
      'maya@trailtrkr.local', 'MAYA@TRAILTRKR.LOCAL', 'maya@trailtrkr.local', 'MAYA@TRAILTRKR.LOCAL',
      TRUE, FALSE, FALSE, FALSE, 0),
@@ -30,7 +34,8 @@ VALUES
 ON CONFLICT DO NOTHING;
 
 INSERT INTO trail_sources (id, name, website_url) VALUES
-    ('12000000-0000-0000-0000-000000000001', 'Indiana DNR & Purdue Parks', 'https://www.in.gov/dnr/')
+    ('12000000-0000-0000-0000-000000000001', 'Indiana DNR & Purdue Parks', 'https://www.in.gov/dnr/'),
+    ('12000000-0000-0000-0000-000000000002', 'City Parks & Recreation', NULL)
 ON CONFLICT (id) DO NOTHING;
 
 INSERT INTO report_types (id, code, name, description) VALUES

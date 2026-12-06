@@ -1,0 +1,66 @@
+@inherits ApiComponentBase
+@using TrailTrkr.Web.Auth
+@inject DialogService DialogService
+
+@* Opened from the trail catalog to add a city trail, or to edit Trail when set.
+   Closes with the saved trail, or null when cancelled. *@
+<RadzenStack Gap="1rem">
+    <RadzenFormField Text="Name"><RadzenTextBox @bind-Value="name" MaxLength="200" /></RadzenFormField>
+    <RadzenFormField Text="Park or region"><RadzenTextBox @bind-Value="parkOrRegion" MaxLength="200" /></RadzenFormField>
+    <RadzenFormField Text="Description"><RadzenTextArea @bind-Value="description" Rows="3" /></RadzenFormField>
+    <RadzenRow Gap="1rem">
+        <RadzenColumn Size="6"><RadzenFormField Text="Difficulty" Style="width: 100%;">
+            <RadzenDropDown TValue="TrailDifficultyLevel" @bind-Value="difficulty" Data="@(Enum.GetValues<TrailDifficultyLevel>())" />
+        </RadzenFormField></RadzenColumn>
+        <RadzenColumn Size="6"><RadzenFormField Text="Length (miles)" Style="width: 100%;"><RadzenNumeric @bind-Value="lengthMiles" Min="0" Step="0.1" /></RadzenFormField></RadzenColumn>
+        <RadzenColumn Size="6"><RadzenFormField Text="Elevation gain (feet)" Style="width: 100%;"><RadzenNumeric @bind-Value="elevationGainFeet" Min="0" /></RadzenFormField></RadzenColumn>
+        <RadzenColumn Size="6"><RadzenFormField Text="Duration (minutes)" Style="width: 100%;"><RadzenNumeric @bind-Value="durationMinutes" Min="1" /></RadzenFormField></RadzenColumn>
+        <RadzenColumn Size="6"><RadzenFormField Text="Trailhead latitude" Style="width: 100%;"><RadzenNumeric @bind-Value="latitude" Min="-90" Max="90" Step="0.0001" /></RadzenFormField></RadzenColumn>
+        <RadzenColumn Size="6"><RadzenFormField Text="Trailhead longitude" Style="width: 100%;"><RadzenNumeric @bind-Value="longitude" Min="-180" Max="180" Step="0.0001" /></RadzenFormField></RadzenColumn>
+    </RadzenRow>
+    @if (ApiError is not null)
+    {
+        <RadzenAlert AlertStyle="AlertStyle.Danger" Variant="Variant.Flat" AllowClose="false" class="rz-m-0">@ApiError</RadzenAlert>
+    }
+    <RadzenStack Orientation="Orientation.Horizontal" JustifyContent="JustifyContent.End" Gap="0.5rem">
+        <RadzenButton Text="Cancel" Variant="Variant.Text" Click="@(() => DialogService.Close(null))" />
+        <RadzenButton Text="Save" IsBusy="@saving" Click="@SaveAsync"
+                      Disabled="@(string.IsNullOrWhiteSpace(name) || latitude is null || longitude is null)" />
+    </RadzenStack>
+</RadzenStack>
+
+@code {
+    [Parameter]
+    public TrailContractDto? Trail { get; set; }
+
+    private string name = "";
+    private string? parkOrRegion, description;
+    private TrailDifficultyLevel difficulty;
+    private decimal? lengthMiles;
+    private int? elevationGainFeet, durationMinutes;
+    private double? latitude, longitude;
+    private bool saving;
+
+    protected override void OnInitialized()
+    {
+        if (Trail is null)
+            return;
+        (name, parkOrRegion, description, difficulty) = (Trail.Name, Trail.ParkOrRegion, Trail.Description, Trail.Difficulty);
+        (lengthMiles, elevationGainFeet, durationMinutes) = (Trail.LengthMiles, Trail.ElevationGainFeet, Trail.EstimatedDurationMinutes);
+        (latitude, longitude) = (Trail.Trailhead.Latitude, Trail.Trailhead.Longitude);
+    }
+
+    private async Task SaveAsync()
+    {
+        saving = true;
+        // Tags have no field yet, so an edit keeps the trail's existing ones.
+        var request = new CityTrailRequest(name, description, parkOrRegion, difficulty, lengthMiles,
+            elevationGainFeet, durationMinutes, new GeoPointDto(latitude!.Value, longitude!.Value), Trail?.Tags);
+        var saved = await CallApiAsync(api => Trail is null
+            ? api.CreateCityTrailAsync(request)
+            : api.UpdateCityTrailAsync(Trail.Id, request));
+        saving = false;
+        if (saved is not null)
+            DialogService.Close(saved);
+    }
+}
