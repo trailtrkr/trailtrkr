@@ -1,0 +1,7 @@
+# The API image only needs the API and shared projects. Everything else stays out of the build.
+**
+!TrailTrkr.Api
+!TrailTrkr.Shared
+**/bin
+**/obj
+TrailTrkr.Api/media-store
