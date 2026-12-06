@@ -28,14 +28,14 @@ public static class PostgresSchemaInitializer
             schemaCmd.ExecuteNonQuery();
         }
 
-        var seedPath = ResolveSqlPath(contentRootPath, "TrailTrkr_SeedData.sql");
-        if (File.Exists(seedPath))
-        {
-            var seedSql = File.ReadAllText(seedPath).TrimStart('\uFEFF');
-            using var seedCmd = new NpgsqlCommand(seedSql, conn);
-            seedCmd.CommandTimeout = 60;
-            seedCmd.ExecuteNonQuery();
-        }
+        // var seedPath = ResolveSqlPath(contentRootPath, "TrailTrkr_SeedData.sql");
+        // if (File.Exists(seedPath))
+        // {
+        //     var seedSql = File.ReadAllText(seedPath).TrimStart('\uFEFF');
+        //     using var seedCmd = new NpgsqlCommand(seedSql, conn);
+        //     seedCmd.CommandTimeout = 60;
+        //     seedCmd.ExecuteNonQuery();
+        // }
     }
 
     private static string ResolveSqlPath(string contentRootPath, string fileName)
