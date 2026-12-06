@@ -6,6 +6,10 @@ using TrailTrkr.Web.Components;
 
 var builder = WebApplication.CreateBuilder(args);
 
+// Serve Radzen's and Blazor's files outside Development too, for the "prod api" launch profile.
+// Published builds have these files in wwwroot already, so this changes nothing there.
+builder.WebHost.UseStaticWebAssets();
+
 // Add services to the container.
 builder.Services.AddRazorComponents()
     .AddInteractiveServerComponents();
