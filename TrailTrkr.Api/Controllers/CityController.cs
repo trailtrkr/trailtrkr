@@ -60,5 +60,23 @@ public sealed class CityController(PostgresApiDatabase db) : ControllerBase
         : request.LengthMiles is <= 0 or >= 1_000_000 ? "Length must be a positive number of miles."
         : request.ElevationGainFeet < 0 || request.EstimatedDurationMinutes <= 0 ? "Elevation gain and duration can't be negative."
         : request.Trailhead?.IsValid() != true ? "Enter the trailhead's latitude and longitude."
-        : null;
+        : ValidatePath(request.Path);
+
+    private static string? ValidatePath(GeoLineStringDto? path)
+    {
+        if (path?.Coordinates is not { Length: > 0 } raw)
+            return null;
+
+        if (raw.Any(p => p is not { Length: >= 2 }
+                         || !double.IsFinite(p[0]) || !double.IsFinite(p[1])
+                         || p[0] is < -180 or > 180
+                         || p[1] is < -90 or > 90))
+        {
+            return "Trail route coordinates must be valid WGS84 [longitude, latitude] pairs.";
+        }
+
+        return PostgresApiDatabase.NormalizeLineCoordinates(raw).Length < 2
+            ? "A trail route needs at least two distinct GPS points."
+            : null;
+    }
 }

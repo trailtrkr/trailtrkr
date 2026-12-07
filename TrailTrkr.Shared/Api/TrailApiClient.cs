@@ -278,6 +278,55 @@ public sealed class TrailApiClient(HttpClient http)
         return (await response.Content.ReadFromJsonAsync<AuthenticatedUserDto>(JsonOptions, ct))!;
     }
 
+    public async Task<ConditionTypeDto> CreateConditionTypeAsync(ConditionTypeRequest request, CancellationToken ct = default)
+    {
+        using var response = await SendRequestAsync(
+            HttpMethod.Post, "api/v1/admin/condition-types", JsonContent.Create(request, options: JsonOptions), ct);
+        await EnsureSuccessAsync(response, ct);
+        return (await response.Content.ReadFromJsonAsync<ConditionTypeDto>(JsonOptions, ct))!;
+    }
+
+    public async Task<ConditionTypeDto> UpdateConditionTypeAsync(Guid id, ConditionTypeRequest request, CancellationToken ct = default)
+    {
+        using var response = await SendRequestAsync(
+            HttpMethod.Put, $"api/v1/admin/condition-types/{id}", JsonContent.Create(request, options: JsonOptions), ct);
+        await EnsureSuccessAsync(response, ct);
+        return (await response.Content.ReadFromJsonAsync<ConditionTypeDto>(JsonOptions, ct))!;
+    }
+
+    public async Task DeleteConditionTypeAsync(Guid id, CancellationToken ct = default)
+    {
+        using var response = await SendRequestAsync(HttpMethod.Delete, $"api/v1/admin/condition-types/{id}", ct: ct);
+        if (response.StatusCode == HttpStatusCode.NotFound) return;
+        await EnsureSuccessAsync(response, ct);
+    }
+
+    public async Task<IReadOnlyList<SpeciesDto>> GetAdminSpeciesAsync(CancellationToken ct = default) =>
+        await GetRequiredAsync<IReadOnlyList<SpeciesDto>>("api/v1/admin/species", ct) ?? [];
+
+    public async Task<SpeciesDto> CreateSpeciesAsync(SpeciesRequest request, CancellationToken ct = default)
+    {
+        using var response = await SendRequestAsync(
+            HttpMethod.Post, "api/v1/admin/species", JsonContent.Create(request, options: JsonOptions), ct);
+        await EnsureSuccessAsync(response, ct);
+        return (await response.Content.ReadFromJsonAsync<SpeciesDto>(JsonOptions, ct))!;
+    }
+
+    public async Task<SpeciesDto> UpdateSpeciesAsync(Guid id, SpeciesRequest request, CancellationToken ct = default)
+    {
+        using var response = await SendRequestAsync(
+            HttpMethod.Put, $"api/v1/admin/species/{id}", JsonContent.Create(request, options: JsonOptions), ct);
+        await EnsureSuccessAsync(response, ct);
+        return (await response.Content.ReadFromJsonAsync<SpeciesDto>(JsonOptions, ct))!;
+    }
+
+    public async Task DeleteSpeciesAsync(Guid id, CancellationToken ct = default)
+    {
+        using var response = await SendRequestAsync(HttpMethod.Delete, $"api/v1/admin/species/{id}", ct: ct);
+        if (response.StatusCode == HttpStatusCode.NotFound) return;
+        await EnsureSuccessAsync(response, ct);
+    }
+
     // -------------------------------------------------------------------------
     // City: official city trails (City or Admin role required)
     // -------------------------------------------------------------------------
@@ -341,7 +390,7 @@ public sealed class TrailApiClient(HttpClient http)
             HttpStatusCode.Unauthorized => "Please sign in to perform this action.",
             HttpStatusCode.Forbidden => "You do not have permission for this action.",
             HttpStatusCode.NotFound => "The requested trail or report was not found.",
-            HttpStatusCode.Conflict or HttpStatusCode.PreconditionFailed => "This item was updated elsewhere. Refresh and try again.",
+            HttpStatusCode.Conflict or HttpStatusCode.PreconditionFailed => detail ?? "This item was updated elsewhere. Refresh and try again.",
             HttpStatusCode.InternalServerError or HttpStatusCode.ServiceUnavailable => "Service temporarily unavailable. Your submissionRequestId can be retried safely.",
             _ => detail ?? $"Request failed ({(int)response.StatusCode})."
         };

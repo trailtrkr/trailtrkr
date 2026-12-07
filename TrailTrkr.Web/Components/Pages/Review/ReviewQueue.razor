@@ -53,7 +53,8 @@
     private async Task ReviewAsync(ReportDto report)
     {
         var saved = await DialogService.OpenAsync<ReviewDecisionDialog>("Review report",
-            new() { [nameof(ReviewDecisionDialog.Report)] = report }, new DialogOptions { Width = "560px" });
+            new() { [nameof(ReviewDecisionDialog.Report)] = report },
+            new DialogOptions { Width = "760px", Style = "max-width: 95vw;" });
         if (saved is not true)
             return;
 

@@ -1,0 +1,86 @@
+@inherits ApiComponentBase
+@using TrailTrkr.Web.Auth
+@inject DialogService DialogService
+
+@* Opened from ReportPresets to add or edit a flora, fauna, or fungi species tag for the mobile app. *@
+<RadzenStack Gap="1rem">
+    <RadzenFormField Text="Common name (shown on tag chip)">
+        <RadzenTextBox @bind-Value="commonName" MaxLength="255" Placeholder="e.g. Eastern redbud" />
+    </RadzenFormField>
+    <RadzenFormField Text="Scientific name (unique)">
+        <RadzenTextBox @bind-Value="scientificName" MaxLength="255" Placeholder="e.g. Cercis canadensis" />
+    </RadzenFormField>
+    <RadzenFormField Text="Category / taxonomic group">
+        <RadzenTextBox @bind-Value="taxonomicGroup" MaxLength="100" Placeholder="e.g. Flora • Tree / Shrub" />
+    </RadzenFormField>
+    <RadzenStack Orientation="Orientation.Horizontal" Wrap="FlexWrap.Wrap" Gap="0.35rem">
+        @foreach (var preset in PresetGroups)
+        {
+            <RadzenButton Text="@preset" Size="ButtonSize.ExtraSmall"
+                          Variant="@(string.Equals(taxonomicGroup, preset, StringComparison.OrdinalIgnoreCase) ? Variant.Filled : Variant.Outlined)"
+                          Click="@(() => taxonomicGroup = preset)" />
+        }
+    </RadzenStack>
+    <RadzenFormField Text="Description (optional)">
+        <RadzenTextArea @bind-Value="description" Rows="3"
+                        Placeholder="Field identification notes or habitat details for hikers." />
+    </RadzenFormField>
+
+    @if (ApiError is not null)
+    {
+        <RadzenAlert AlertStyle="AlertStyle.Danger" Variant="Variant.Flat" AllowClose="false" class="rz-m-0">@ApiError</RadzenAlert>
+    }
+
+    <RadzenStack Orientation="Orientation.Horizontal" JustifyContent="JustifyContent.End" Gap="0.5rem">
+        <RadzenButton Text="Cancel" Variant="Variant.Text" Click="@(() => DialogService.Close(null))" />
+        <RadzenButton Text="Save" IsBusy="@saving" Click="@SaveAsync"
+                      Disabled="@(string.IsNullOrWhiteSpace(scientificName))" />
+    </RadzenStack>
+</RadzenStack>
+
+@code {
+    private static readonly string[] PresetGroups =
+    [
+        "Flora • Wildflower",
+        "Flora • Tree / Shrub",
+        "Flora • Invasive Plant",
+        "Fauna • Mammal",
+        "Fauna • Bird",
+        "Fauna • Reptile",
+        "Fauna • Amphibian",
+        "Fauna • Insect",
+        "Fungi"
+    ];
+
+    [Parameter]
+    public SpeciesDto? Species { get; set; }
+
+    private string scientificName = "";
+    private string? commonName;
+    private string? taxonomicGroup;
+    private string? description;
+    private bool saving;
+
+    protected override void OnInitialized()
+    {
+        if (Species is null)
+            return;
+
+        scientificName = Species.ScientificName;
+        commonName = Species.CommonName;
+        taxonomicGroup = Species.TaxonomicGroup;
+        description = Species.Description;
+    }
+
+    private async Task SaveAsync()
+    {
+        saving = true;
+        var request = new SpeciesRequest(scientificName.Trim(), commonName, taxonomicGroup, description);
+        var saved = await CallApiAsync(api => Species is null
+            ? api.CreateSpeciesAsync(request)
+            : api.UpdateSpeciesAsync(Species.Id, request));
+        saving = false;
+        if (saved is not null)
+            DialogService.Close(saved);
+    }
+}

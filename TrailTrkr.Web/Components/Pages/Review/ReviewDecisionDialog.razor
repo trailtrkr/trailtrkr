@@ -8,12 +8,100 @@
         <RadzenText TextStyle="TextStyle.Subtitle1" class="rz-m-0">
             @(ReportText.Subject(Report) ?? "No subject given") • @ReportText.Label(Report.ReportTypeCode)
         </RadzenText>
-        <RadzenText TextStyle="TextStyle.Body2" class="rz-m-0">@(Notes ?? "No notes.")</RadzenText>
         <RadzenText TextStyle="TextStyle.Caption" class="rz-m-0">
-            Submitted @Report.SubmittedAt.ToString("g") at @Report.Location.Latitude.ToString("0.0000"), @Report.Location.Longitude.ToString("0.0000")
+            Submitted @Report.SubmittedAt.ToLocalTime().ToString("g") by @(Report.IsAnonymous ? "Anonymous" : (Report.SubmittedByDisplayName ?? "Trail Explorer"))
         </RadzenText>
     </RadzenStack>
-    <ReportPhotos Media="@(Report.WildlifeObservation?.Media ?? [])" />
+
+    <ReportPhotos Media="@(Report.WildlifeObservation?.Media ?? Report.TrailConditionReport?.Media ?? [])" />
+
+    <RadzenFieldset Text="Report details (add or edit before saving)">
+        <RadzenRow Gap="0.75rem">
+            <RadzenColumn Size="12" SizeMD="6">
+                <RadzenFormField Text="@(IsCondition ? "Trail (required)" : "Trail (optional)")" Style="width: 100%;">
+                    <RadzenDropDown TValue="Guid?" @bind-Value="trailId" Data="@trails"
+                                    TextProperty="Name" ValueProperty="Id"
+                                    AllowFiltering="true" FilterCaseSensitivity="FilterCaseSensitivity.CaseInsensitive"
+                                    AllowClear="@(!IsCondition)" Placeholder="Off-trail / General area" />
+                </RadzenFormField>
+            </RadzenColumn>
+            <RadzenColumn Size="12" SizeMD="6">
+                <RadzenFormField Text="Visibility" Style="width: 100%;">
+                    <RadzenDropDown TValue="ReportVisibility" @bind-Value="visibility"
+                                    Data="@(Enum.GetValues<ReportVisibility>())" />
+                </RadzenFormField>
+            </RadzenColumn>
+            <RadzenColumn Size="6" SizeMD="4">
+                <RadzenFormField Text="Latitude" Style="width: 100%;">
+                    <RadzenNumeric TValue="double?" @bind-Value="latitude" Min="-90" Max="90" Step="0.0001" />
+                </RadzenFormField>
+            </RadzenColumn>
+            <RadzenColumn Size="6" SizeMD="4">
+                <RadzenFormField Text="Longitude" Style="width: 100%;">
+                    <RadzenNumeric TValue="double?" @bind-Value="longitude" Min="-180" Max="180" Step="0.0001" />
+                </RadzenFormField>
+            </RadzenColumn>
+            <RadzenColumn Size="12" SizeMD="4">
+                <RadzenFormField Text="Observed at" Style="width: 100%;">
+                    <RadzenDatePicker TValue="DateTime?" @bind-Value="observedAtLocal" ShowTime="true" DateFormat="g" AllowClear="@IsCondition" />
+                </RadzenFormField>
+            </RadzenColumn>
+
+            @if (Report.WildlifeObservation is not null)
+            {
+                <RadzenColumn Size="12" SizeMD="6">
+                    <RadzenFormField Text="Species tag (preset catalog)" Style="width: 100%;">
+                        <RadzenDropDown TValue="Guid?" @bind-Value="speciesId" Data="@speciesOptions"
+                                        TextProperty="Label" ValueProperty="Id"
+                                        AllowFiltering="true" FilterCaseSensitivity="FilterCaseSensitivity.CaseInsensitive"
+                                        AllowClear="true" Placeholder="Unknown / Custom tag" />
+                    </RadzenFormField>
+                </RadzenColumn>
+                <RadzenColumn Size="12" SizeMD="6">
+                    <RadzenFormField Text="Tentative / custom species tag" Style="width: 100%;">
+                        <RadzenTextBox @bind-Value="tentativeSpeciesName" MaxLength="255" Placeholder="e.g. Red-tailed hawk" />
+                    </RadzenFormField>
+                </RadzenColumn>
+                <RadzenColumn Size="12" SizeMD="4">
+                    <RadzenFormField Text="Count" Style="width: 100%;">
+                        <RadzenNumeric TValue="int?" @bind-Value="count" Min="1" Placeholder="Unknown" />
+                    </RadzenFormField>
+                </RadzenColumn>
+                <RadzenColumn Size="12" SizeMD="8">
+                    <RadzenStack Orientation="Orientation.Horizontal" AlignItems="AlignItems.Center" Gap="1.25rem" Wrap="FlexWrap.Wrap" Style="height: 100%; padding-top: 0.5rem;">
+                        <RadzenStack Orientation="Orientation.Horizontal" AlignItems="AlignItems.Center" Gap="0.4rem">
+                            <RadzenCheckBox TValue="bool" @bind-Value="isSensitive" Name="chkSensitive" />
+                            <RadzenLabel Text="Sensitive species (100 ft GPS mask)" Component="chkSensitive" />
+                        </RadzenStack>
+                        <RadzenStack Orientation="Orientation.Horizontal" AlignItems="AlignItems.Center" Gap="0.4rem">
+                            <RadzenCheckBox TValue="bool" @bind-Value="isInvasive" Name="chkInvasive" />
+                            <RadzenLabel Text="Invasive species" Component="chkInvasive" />
+                        </RadzenStack>
+                    </RadzenStack>
+                </RadzenColumn>
+                <RadzenColumn Size="12">
+                    <RadzenFormField Text="Discovery notes" Style="width: 100%;">
+                        <RadzenTextArea @bind-Value="notes" Rows="3" />
+                    </RadzenFormField>
+                </RadzenColumn>
+            }
+            else if (Report.TrailConditionReport is not null)
+            {
+                <RadzenColumn Size="12">
+                    <RadzenFormField Text="Condition / phenomenon type" Style="width: 100%;">
+                        <RadzenDropDown TValue="Guid?" @bind-Value="conditionTypeId" Data="@conditionTypes"
+                                        TextProperty="Name" ValueProperty="Id" />
+                    </RadzenFormField>
+                </RadzenColumn>
+                <RadzenColumn Size="12">
+                    <RadzenFormField Text="Description (required)" Style="width: 100%;">
+                        <RadzenTextArea @bind-Value="conditionDescription" Rows="3" />
+                    </RadzenFormField>
+                </RadzenColumn>
+            }
+        </RadzenRow>
+    </RadzenFieldset>
+
     <RadzenRadioButtonList TValue="Guid?" @bind-Value="newStatusId" Orientation="Orientation.Horizontal">
         <Items>
             @foreach (var status in decisions)
@@ -22,41 +110,141 @@
             }
         </Items>
     </RadzenRadioButtonList>
-    <RadzenFormField Text="Comments (optional)"><RadzenTextArea @bind-Value="comments" Rows="3" /></RadzenFormField>
+
+    <RadzenFormField Text="Reviewer comments (optional)">
+        <RadzenTextArea @bind-Value="comments" Rows="2" />
+    </RadzenFormField>
+
     @if (ApiError is not null)
     {
         <RadzenAlert AlertStyle="AlertStyle.Danger" Variant="Variant.Flat" AllowClose="false" class="rz-m-0">@ApiError</RadzenAlert>
     }
+
     <RadzenStack Orientation="Orientation.Horizontal" JustifyContent="JustifyContent.End" Gap="0.5rem">
         <RadzenButton Text="Cancel" Variant="Variant.Text" Click="@(() => DialogService.Close(null))" />
-        <RadzenButton Text="Save decision" IsBusy="@saving" Disabled="@(newStatusId is null)" Click="@SaveAsync" />
+        <RadzenButton Text="Save decision" IsBusy="@saving" Disabled="@IsSaveDisabled" Click="@SaveAsync" />
     </RadzenStack>
 </RadzenStack>
 
 @code {
+    private sealed record SpeciesOption(Guid Id, string Label);
+
     [Parameter, EditorRequired]
     public ReportDto Report { get; set; } = default!;
 
     private IReadOnlyList<ReportStatusDto> decisions = [];
+    private IReadOnlyList<TrailContractDto> trails = [];
+    private IReadOnlyList<SpeciesOption> speciesOptions = [];
+    private IReadOnlyList<ConditionTypeDto> conditionTypes = [];
+
     private Guid? newStatusId;
     private string? comments;
+
+    private Guid? trailId;
+    private ReportVisibility visibility;
+    private double? latitude;
+    private double? longitude;
+    private DateTime? observedAtLocal;
+
+    private Guid? speciesId;
+    private string? tentativeSpeciesName;
+    private int? count;
+    private string? notes;
+    private bool isSensitive;
+    private bool isInvasive;
+
+    private Guid? conditionTypeId;
+    private string? conditionDescription;
+
     private bool saving;
 
-    private string? Notes => Report.WildlifeObservation?.Notes ?? Report.TrailConditionReport?.Description;
+    private bool IsCondition => Report.TrailConditionReport is not null;
 
-    // A review moves a report out of Unreviewed, so only Verified and Rejected are offered.
-    protected override async Task OnInitializedAsync() =>
+    private bool IsSaveDisabled =>
+        newStatusId is null
+        || latitude is null
+        || longitude is null
+        || (IsCondition && (trailId is null || conditionTypeId is null || string.IsNullOrWhiteSpace(conditionDescription)));
+
+    protected override async Task OnInitializedAsync()
+    {
+        trailId = Report.TrailId;
+        visibility = Report.Visibility;
+        latitude = Report.Location.Latitude;
+        longitude = Report.Location.Longitude;
+
+        if (Report.WildlifeObservation is { } obs)
+        {
+            speciesId = obs.SpeciesId;
+            tentativeSpeciesName = obs.TentativeSpeciesName;
+            count = obs.Count;
+            observedAtLocal = obs.ObservedAt.ToLocalTime();
+            notes = obs.Notes;
+            isSensitive = obs.IsSensitive;
+            isInvasive = obs.IsInvasive;
+        }
+        else if (Report.TrailConditionReport is { } cond)
+        {
+            conditionTypeId = cond.ConditionTypeId;
+            conditionDescription = cond.Description;
+            observedAtLocal = cond.ObservedAt?.ToLocalTime();
+        }
+
+        // A review moves a report out of Unreviewed, so only Verified and Rejected are offered.
         decisions = (await CallApiAsync(api => api.GetReportStatusesAsync()) ?? [])
             .Where(status => status.Code is ReportStatusCodes.Verified or ReportStatusCodes.Rejected).ToList();
+
+        trails = await CallApiAsync(api => api.GetTrailsAsync()) ?? [];
+
+        if (Report.WildlifeObservation is not null)
+        {
+            var species = await CallApiAsync(api => api.SearchSpeciesAsync()) ?? [];
+            speciesOptions = species
+                .Select(s => new SpeciesOption(
+                    s.Id,
+                    string.IsNullOrWhiteSpace(s.CommonName)
+                        ? s.ScientificName
+                        : $"{s.CommonName} ({s.ScientificName})"))
+                .ToList();
+        }
+        else if (Report.TrailConditionReport is not null)
+        {
+            conditionTypes = await CallApiAsync(api => api.GetConditionTypesAsync()) ?? [];
+        }
+    }
 
     // Version is the report's review count plus one, so the API refuses a decision if someone reviewed it first.
     private async Task SaveAsync()
     {
+        if (IsSaveDisabled)
+            return;
+
         saving = true;
+        DateTime? observedUtc = observedAtLocal is { } dt
+            ? (dt.Kind == DateTimeKind.Unspecified ? DateTime.SpecifyKind(dt, DateTimeKind.Local).ToUniversalTime() : dt.ToUniversalTime())
+            : null;
+
+        var locationChanged = Math.Abs(latitude!.Value - Report.Location.Latitude) > 1e-9
+            || Math.Abs(longitude!.Value - Report.Location.Longitude) > 1e-9;
+
+        var details = new ReviewReportDetailsUpdate(
+            TrailId: trailId,
+            Location: locationChanged ? new GeoPointDto(latitude!.Value, longitude!.Value) : null,
+            Visibility: visibility,
+            SpeciesId: speciesId,
+            TentativeSpeciesName: tentativeSpeciesName,
+            Count: count,
+            ObservedAt: observedUtc,
+            Notes: notes,
+            IsSensitive: isSensitive,
+            IsInvasive: isInvasive,
+            ConditionTypeId: conditionTypeId,
+            ConditionDescription: conditionDescription);
+
         var saved = await CallApiAsync(async api =>
         {
             await api.SubmitReviewDecisionAsync(Report.Id,
-                new SubmitReviewDecisionRequest(newStatusId!.Value, comments?.Trim(), Report.Version));
+                new SubmitReviewDecisionRequest(newStatusId!.Value, comments?.Trim(), Report.Version, details));
             return Report;
         });
         saving = false;

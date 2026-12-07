@@ -1,27 +1,6 @@
+using TrailTrkr.Shared.Navigation;
+
 namespace TrailTrkr.App.Models;
-
-public enum TurnDirection
-{
-    Depart,
-    Straight,
-    SlightRight,
-    Right,
-    SharpRight,
-    UTurn,
-    SharpLeft,
-    Left,
-    SlightLeft,
-    Arrive
-}
-
-public sealed record NavigationStep(
-    int Index,
-    int RouteCoordinateIndex,
-    TurnDirection Direction,
-    string Instruction,
-    double[] Coordinate,
-    double DistanceFromPreviousMeters,
-    double CumulativeDistanceMeters);
 
 public sealed record NavigationProgress(
     int CurrentStepIndex,

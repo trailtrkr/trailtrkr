@@ -1,0 +1,99 @@
+@inherits ApiComponentBase
+@using System.Text
+@using TrailTrkr.Web.Auth
+@inject DialogService DialogService
+
+@* Opened from ReportPresets to add or edit a preset condition/phenomenon type shown in the mobile app. *@
+<RadzenStack Gap="1rem">
+    <RadzenFormField Text="Display name (shown to hikers)">
+        <RadzenTextBox @bind-Value="name" @bind-Value:after="OnNameChanged" MaxLength="100"
+                       Placeholder="e.g. Fallen Tree / Rockslide" />
+    </RadzenFormField>
+    <RadzenFormField Text="Code (UPPER_SNAKE_CASE)">
+        <RadzenTextBox @bind-Value="code" @bind-Value:after="OnCodeChanged" MaxLength="50"
+                       Placeholder="e.g. FALLEN_TREE" />
+    </RadzenFormField>
+    <RadzenFormField Text="Description (optional)">
+        <RadzenTextArea @bind-Value="description" Rows="3"
+                        Placeholder="Brief guidance for hikers reporting this condition or phenomenon." />
+    </RadzenFormField>
+
+    @if (ApiError is not null)
+    {
+        <RadzenAlert AlertStyle="AlertStyle.Danger" Variant="Variant.Flat" AllowClose="false" class="rz-m-0">@ApiError</RadzenAlert>
+    }
+
+    <RadzenStack Orientation="Orientation.Horizontal" JustifyContent="JustifyContent.End" Gap="0.5rem">
+        <RadzenButton Text="Cancel" Variant="Variant.Text" Click="@(() => DialogService.Close(null))" />
+        <RadzenButton Text="Save" IsBusy="@saving" Click="@SaveAsync"
+                      Disabled="@(string.IsNullOrWhiteSpace(name) || string.IsNullOrWhiteSpace(code))" />
+    </RadzenStack>
+</RadzenStack>
+
+@code {
+    [Parameter]
+    public ConditionTypeDto? ConditionType { get; set; }
+
+    private string name = "";
+    private string code = "";
+    private string? description;
+    private bool codeEditedManually;
+    private bool saving;
+
+    protected override void OnInitialized()
+    {
+        if (ConditionType is null)
+            return;
+
+        name = ConditionType.Name;
+        code = ConditionType.Code;
+        description = ConditionType.Description;
+        codeEditedManually = true;
+    }
+
+    private void OnNameChanged()
+    {
+        if (ConditionType is not null || codeEditedManually)
+            return;
+
+        code = SuggestCode(name);
+    }
+
+    private void OnCodeChanged() => codeEditedManually = true;
+
+    private static string SuggestCode(string input)
+    {
+        if (string.IsNullOrWhiteSpace(input))
+            return string.Empty;
+
+        var sb = new StringBuilder();
+        var prevUnderscore = false;
+        foreach (var ch in input.Trim().ToUpperInvariant())
+        {
+            if (ch is >= 'A' and <= 'Z' || (sb.Length > 0 && ch is >= '0' and <= '9'))
+            {
+                sb.Append(ch);
+                prevUnderscore = false;
+            }
+            else if (sb.Length > 0 && !prevUnderscore)
+            {
+                sb.Append('_');
+                prevUnderscore = true;
+            }
+        }
+        var result = sb.ToString().TrimEnd('_');
+        return result.Length > 50 ? result[..50].TrimEnd('_') : result;
+    }
+
+    private async Task SaveAsync()
+    {
+        saving = true;
+        var request = new ConditionTypeRequest(code.Trim().ToUpperInvariant(), name.Trim(), description);
+        var saved = await CallApiAsync(api => ConditionType is null
+            ? api.CreateConditionTypeAsync(request)
+            : api.UpdateConditionTypeAsync(ConditionType.Id, request));
+        saving = false;
+        if (saved is not null)
+            DialogService.Close(saved);
+    }
+}

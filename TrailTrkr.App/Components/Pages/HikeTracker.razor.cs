@@ -5,6 +5,7 @@ using TrailTrkr.App.DTOs;
 using TrailTrkr.App.Models;
 using TrailTrkr.App.Services;
 using TrailTrkr.Shared.Api;
+using TrailTrkr.Shared.Navigation;
 
 namespace TrailTrkr.App.Components.Pages;
 
@@ -158,7 +159,7 @@ public partial class HikeTracker
             _map = await _module.InvokeAsync<IJSObjectReference>("createMap", _mapCanvas, null);
             if (_disposed) { await ReleaseMiniMapAsync(); return; }
 
-            var trailheads = _allTrails.Select(t => new { t.Id, t.Name, t.Longitude, t.Latitude });
+            var trailheads = _allTrails.Select(t => new { t.Id, t.Name, t.Longitude, t.Latitude, t.RouteCoordinates });
             _mapError = await _map.InvokeAsync<string?>("start", trailheads, _customTrails, TrailService.UseMetricUnits);
             if (_disposed) return;
 

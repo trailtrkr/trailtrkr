@@ -1,39 +1,61 @@
+@page "/"
 @page "/map"
 @layout MapLayout
 @implements IAsyncDisposable
 @using TrailTrkr.App.Controllers
 @inject CustomTrailsController CustomTrails
 @inject ITrailService Catalog
+@inject IReportRepository ReportRepo
 @inject IAuthService AuthService
 @inject ILocationService LocationService
 @inject NavigationManager Navigation
 @inject IJSRuntime JS
 
-<PageTitle>Trail Map • TrailTrkr</PageTitle>
+<PageTitle>TrailTrkr</PageTitle>
 
 <section class="trail-map-screen" aria-label="Trail map">
-    <header class="trail-map-toolbar">
-        <h1>Trail map</h1>
+    <header class="mobile-topbar map-brand-topbar">
+        <div class="brand-group" @onclick='() => Navigation.NavigateTo("/")'>
+            <span class="brand-logo" aria-hidden="true">
+                <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="m8 3 4 8 5-5 5 15H2L8 3z"/>
+                </svg>
+            </span>
+            <div>
+                <div class="brand-title">TrailTrkr</div>
+                <div class="brand-subtitle">Nearby Trails &amp; Reports</div>
+            </div>
+        </div>
+
         <div class="trail-map-toolbar-actions">
-            <button type="button" class="btn-icon-action" disabled="@(!_ready)" @onclick="LocateMeAsync" title="Center on my location">
-                My location
+            @if (AuthService.IsAuthenticated && Catalog.IsRecording && Catalog.ActiveHike is not null)
+            {
+                <button type="button" class="live-hike-pill" @onclick='() => Navigation.NavigateTo("/hike")'>
+                    <span class="pulse-dot @(Catalog.IsPaused ? "paused" : "")"></span>
+                    <span>@(Catalog.IsPaused ? "PAUSED" : Catalog.ActiveHike.ElapsedTime.ToString(@"mm\:ss"))</span>
+                </button>
+            }
+
+            <button type="button" class="map-topbar-btn" disabled="@(!_ready)" @onclick="LocateMeAsync" title="Center on my location">
+                Locate
             </button>
+
             @if (AuthService.IsAuthenticated)
             {
                 @if (_drawing)
                 {
-                    <button type="button" class="btn-icon-action" disabled="@_saving" @onclick="CancelDrawingAsync">Cancel</button>
+                    <button type="button" class="map-topbar-btn" disabled="@_saving" @onclick="CancelDrawingAsync">Cancel</button>
                 }
                 else
                 {
-                    <button type="button" class="btn-primary-mobile" disabled="@(!_ready)" @onclick="BeginDrawingAsync">
-                        <span aria-hidden="true">＋</span> Draw trail
+                    <button type="button" class="map-topbar-btn map-topbar-btn-primary" disabled="@(!_ready)" @onclick="BeginDrawingAsync">
+                        ＋ Draw
                     </button>
                 }
             }
             else
             {
-                <button type="button" class="btn-primary-mobile" @onclick="OpenSignIn">
+                <button type="button" class="map-topbar-btn map-topbar-btn-primary" @onclick="OpenSignIn">
                     Sign In
                 </button>
             }
@@ -42,6 +64,20 @@
 
     <div class="trail-map-stage">
         <div class="trail-map-canvas" @ref="_canvas" aria-label="Topographic map"></div>
+
+        @if (_ready && !_drawing)
+        {
+            <div class="map-legend-pill" aria-label="Map legend">
+                <span class="legend-chip"><span class="legend-dot" style="background: #244d3c;"></span>Trails</span>
+                <span class="legend-chip"><span class="legend-dot" style="background: #d97706;"></span>Wildlife</span>
+                <span class="legend-chip"><span class="legend-dot" style="background: #dc2626;"></span>Condition</span>
+                @if (_reportCount > 0)
+                {
+                    <span class="legend-count">@_reportCount</span>
+                }
+            </div>
+        }
+
         @if (!_ready)
         {
             <div class="trail-map-state" role="status">

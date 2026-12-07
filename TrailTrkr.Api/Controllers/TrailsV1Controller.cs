@@ -160,10 +160,17 @@ public sealed class TrailsV1Controller(PostgresApiDatabase db) : ControllerBase
         Guid observationId, [FromBody] SubmitReviewDecisionRequest decision, CancellationToken ct)
     {
         if (TryGetUserId() is not Guid reviewerId) return Unauthorized();
-        var (found, conflict, reviews) = await db.SubmitReviewDecisionAsync(reviewerId, observationId, decision, ct);
-        if (!found) return NotFound();
-        if (conflict) return Conflict(new ProblemDetails { Title = "Version conflict. Reload the report before reviewing." });
-        return Ok(reviews);
+        try
+        {
+            var (found, conflict, reviews) = await db.SubmitReviewDecisionAsync(reviewerId, observationId, decision, ct);
+            if (!found) return NotFound();
+            if (conflict) return Conflict(new ProblemDetails { Title = "Version conflict. Reload the report before reviewing." });
+            return Ok(reviews);
+        }
+        catch (ArgumentException ex)
+        {
+            return BadRequest(new ProblemDetails { Title = ex.Message });
+        }
     }
 
     [HttpGet("exports/observations")]

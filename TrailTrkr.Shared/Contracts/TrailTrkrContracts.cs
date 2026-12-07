@@ -285,10 +285,25 @@ public sealed record CreateTrailConditionRequest(
     ReportVisibility Visibility,
     bool IsAnonymous);
 
+public sealed record ReviewReportDetailsUpdate(
+    Guid? TrailId,
+    GeoPointDto? Location,
+    ReportVisibility Visibility,
+    Guid? SpeciesId,
+    string? TentativeSpeciesName,
+    int? Count,
+    DateTime? ObservedAt,
+    string? Notes,
+    bool IsSensitive,
+    bool IsInvasive,
+    Guid? ConditionTypeId,
+    string? ConditionDescription);
+
 public sealed record SubmitReviewDecisionRequest(
     Guid NewStatusId,
     string? Comments,
-    uint ExpectedVersion);
+    uint ExpectedVersion,
+    ReviewReportDetailsUpdate? Details = null);
 
 public sealed record ReportSubmissionResult(
     Guid ReportId,
@@ -331,7 +346,7 @@ public sealed record UpdateCustomTrailRequest(
     int? EstimatedDurationMinutes,
     string[] Tags);
 
-/// <summary>Details a City account enters for an official trail. The catalog shows the trailhead; a path is optional.</summary>
+/// <summary>Details a City account enters for an official trail. The catalog shows the trailhead; a path enables turn-by-turn navigation.</summary>
 public sealed record CityTrailRequest(
     string Name,
     string? Description,
@@ -341,7 +356,8 @@ public sealed record CityTrailRequest(
     int? ElevationGainFeet,
     int? EstimatedDurationMinutes,
     GeoPointDto Trailhead,
-    string[]? Tags = null);
+    string[]? Tags = null,
+    GeoLineStringDto? Path = null);
 
 public sealed record HikeActivityDto(
     string Id,
@@ -379,3 +395,16 @@ public sealed record AuthTokenResponse(
 /// <summary>The complete set of roles a user should have; replaces their current roles.</summary>
 public sealed record UpdateUserRolesRequest(
     string[] Roles);
+
+/// <summary>Preset trail condition or phenomenon type shown in the mobile report form.</summary>
+public sealed record ConditionTypeRequest(
+    string Code,
+    string Name,
+    string? Description);
+
+/// <summary>Flora, fauna, or fungi species tag shown in the mobile discovery form.</summary>
+public sealed record SpeciesRequest(
+    string ScientificName,
+    string? CommonName,
+    string? TaxonomicGroup,
+    string? Description);
