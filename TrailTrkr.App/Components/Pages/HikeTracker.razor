@@ -17,13 +17,13 @@
 }
 else
 {
-<section class="mobile-screen">
+<section class="mobile-screen" data-testid="hike-tracker-screen">
     <div class="screen-header-split">
         <div class="screen-header">
             <h1>Hike Tracker</h1>
             <p>Live GPS location, route map, and turn-by-turn trail guidance.</p>
         </div>
-        <button type="button" class="btn-icon-action" @onclick="OpenFieldCapture">
+        <button type="button" data-testid="hike-report-btn" class="btn-icon-action" @onclick="OpenFieldCapture">
             📸 Report
         </button>
     </div>
@@ -34,7 +34,7 @@ else
         <div class="content-card">
             <div class="form-group-mobile" style="margin-bottom: 0;">
                 <label for="trail-select">Select Trail (or Free Hike)</label>
-                <select id="trail-select" class="form-input-mobile" value="@_selectedTrailKey" @onchange="OnTrailSelectionChangedAsync">
+                <select id="trail-select" data-testid="hike-trail-select" class="form-input-mobile" value="@_selectedTrailKey" @onchange="OnTrailSelectionChangedAsync">
                     <option value="">Free GPS Hike (No preset trail)</option>
                     @if (_customTrails.Count > 0)
                     {
@@ -66,7 +66,7 @@ else
     <!-- Turn-by-Turn Navigation HUD -->
     @if (_steps.Count > 0)
     {
-        <div class="tbt-card @(_progress?.IsOffRoute == true ? "tbt-offroute" : _progress?.IsArrived == true ? "tbt-arrived" : "")">
+        <div data-testid="hike-tbt-card" class="tbt-card @(_progress?.IsOffRoute == true ? "tbt-offroute" : _progress?.IsArrived == true ? "tbt-arrived" : "")">
             @if (_progress is not null)
             {
                 <div class="tbt-main-row">
@@ -161,13 +161,13 @@ else
             }
 
             <div class="tbt-footer-row">
-                <button type="button" class="btn-link-inline" @onclick="() => _showAllSteps = !_showAllSteps">
+                <button type="button" data-testid="hike-toggle-steps-btn" class="btn-link-inline" @onclick="() => _showAllSteps = !_showAllSteps">
                     @(_showAllSteps ? "Hide turns ▲" : $"All turns ({_steps.Count}) ▼")
                 </button>
                 @if (TrailService.IsRecording)
                 {
                     <div class="tbt-sim-actions">
-                        <button type="button" class="btn-link-inline" @onclick="ToggleWalkSimulation">
+                        <button type="button" data-testid="hike-simulate-walk-btn" class="btn-link-inline" @onclick="ToggleWalkSimulation">
                             @(_simulatingWalk ? "Stop simulated walk" : "Simulate walk")
                         </button>
                     </div>
@@ -284,7 +284,7 @@ else
     <!-- Recorder Controls -->
     @if (!TrailService.IsRecording)
     {
-        <button type="button" class="btn-record-start" @onclick="StartRecordingAsync">
+        <button type="button" data-testid="hike-start-btn" class="btn-record-start" @onclick="StartRecordingAsync">
             ● Start Hike Recording
         </button>
     }
@@ -302,18 +302,18 @@ else
         <div class="recorder-controls-row">
             @if (TrailService.IsPaused)
             {
-                <button type="button" class="btn-primary-mobile" @onclick="ResumeRecording">
+                <button type="button" data-testid="hike-resume-btn" class="btn-primary-mobile" @onclick="ResumeRecording">
                     ▶ Resume
                 </button>
             }
             else
             {
-                <button type="button" class="btn-secondary-mobile" @onclick="PauseRecording">
+                <button type="button" data-testid="hike-pause-btn" class="btn-secondary-mobile" @onclick="PauseRecording">
                     ❚❚ Pause
                 </button>
             }
 
-            <button type="button" class="btn-danger-mobile" @onclick="FinishAndSaveAsync">
+            <button type="button" data-testid="hike-finish-btn" class="btn-danger-mobile" @onclick="FinishAndSaveAsync">
                 ■ Finish &amp; Save
             </button>
         </div>
@@ -326,18 +326,18 @@ else
 
     @if (_lastSavedHike is not null)
     {
-        <div class="alert-success-mobile" style="flex-direction: column; align-items: stretch;">
+        <div data-testid="hike-saved-alert" class="alert-success-mobile" style="flex-direction: column; align-items: stretch;">
             <div style="display: flex; align-items: center; justify-content: space-between; gap: .5rem;">
                 <div>
                     <strong>Hike Saved!</strong> @_lastSavedHike.TrailName — @FormatDistance(_lastSavedHike.DistanceMiles) in @_lastSavedHike.ElapsedTime.ToString(@"mm\:ss").
                 </div>
-                <button type="button" class="btn-link-inline" @onclick='() => Navigation.NavigateTo("/profile")'>
+                <button type="button" data-testid="hike-view-profile-btn" class="btn-link-inline" @onclick='() => Navigation.NavigateTo("/profile")'>
                     View in Profile →
                 </button>
             </div>
             @if (_canSaveRecordedRoute)
             {
-                <button type="button" class="btn-primary-mobile" @onclick="SaveRecordedAsCustomTrailAsync">
+                <button type="button" data-testid="hike-save-custom-btn" class="btn-primary-mobile" @onclick="SaveRecordedAsCustomTrailAsync">
                     Save Recorded Route as Custom Trail &amp; Edit Tags →
                 </button>
             }

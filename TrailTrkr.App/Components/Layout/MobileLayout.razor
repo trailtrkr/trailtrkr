@@ -20,20 +20,20 @@
 
         @if (!AuthService.IsAuthenticated)
         {
-            <button type="button" class="topbar-hike-btn" @onclick="OpenSignIn">
+            <button type="button" data-testid="topbar-guest-signin" class="topbar-hike-btn" @onclick="OpenSignIn">
                 Guest · Sign In
             </button>
         }
         else if (TrailService.IsRecording && TrailService.ActiveHike is not null)
         {
-            <button type="button" class="live-hike-pill" @onclick='() => Navigation.NavigateTo("/hike")'>
+            <button type="button" data-testid="topbar-live-hike-pill" class="live-hike-pill" @onclick='() => Navigation.NavigateTo("/hike")'>
                 <span class="pulse-dot @(TrailService.IsPaused ? "paused" : "")"></span>
                 <span>@(TrailService.IsPaused ? "PAUSED" : TrailService.ActiveHike.ElapsedTime.ToString(@"mm\:ss"))</span>
             </button>
         }
         else
         {
-            <button type="button" class="topbar-hike-btn" @onclick='() => Navigation.NavigateTo("/hike")' title="Open Hike Tracker & Turn-by-Turn">
+            <button type="button" data-testid="topbar-hike-btn" class="topbar-hike-btn" @onclick='() => Navigation.NavigateTo("/hike")' title="Open Hike Tracker & Turn-by-Turn">
                 <span class="gps-dot"></span> Hike
             </button>
         }

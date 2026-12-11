@@ -17,7 +17,7 @@
 }
 else
 {
-<section class="mobile-screen">
+<section class="mobile-screen" data-testid="record-report-screen">
     <div class="screen-header-split">
         <div class="screen-header">
             <h1>Capture Discovery</h1>
@@ -98,6 +98,7 @@ else
                 {
                     var isSelected = _selectedReportTypeCode == rType.Code;
                     <button type="button"
+                            data-testid="@(rType.Code == ReportTypeCodes.WildlifeObservation ? "report-type-wildlife" : "report-type-condition")"
                             class="report-type-tab @(isSelected ? "active" : "")"
                             @onclick="() => SelectReportType(rType.Code)">
                         @(rType.Code == ReportTypeCodes.WildlifeObservation ? "🌿 Flora & Fauna" : "⚡ Trail Break / Weather / Land")
@@ -117,7 +118,7 @@ else
                     <span class="badge-autofill">Auto-filled from active hike</span>
                 }
             </div>
-            <select id="report-trail" class="form-input-mobile" @bind="_selectedTrailKey">
+            <select id="report-trail" data-testid="report-trail-select" class="form-input-mobile" @bind="_selectedTrailKey">
                 @if (TrailService.IsRecording && TrailService.ActiveHike?.TrailId is null)
                 {
                     <option value="freehike">Active Free GPS Hike (Current Area)</option>
@@ -171,6 +172,7 @@ else
                 {
                     var selected = _selectedSpeciesId == sp.Id;
                     <button type="button"
+                            data-testid="report-species-chip"
                             class="species-chip @(selected ? "active" : "")"
                             @onclick="() => SelectSpecies(sp)">
                         <strong>@(sp.CommonName ?? sp.ScientificName)</strong>
@@ -240,6 +242,7 @@ else
                     {
                         var selected = _selectedConditionTypeId == ct.Id;
                         <button type="button"
+                                data-testid="report-condition-chip"
                                 class="species-chip @(selected ? "active" : "")"
                                 @onclick="() => _selectedConditionTypeId = ct.Id">
                             <strong>@ct.Name</strong>
@@ -267,7 +270,7 @@ else
         }
 
         <label class="flag-check" style="margin-bottom: .75rem;">
-            <input type="checkbox" @bind="_isAnonymous" />
+            <input type="checkbox" data-testid="report-anonymous-checkbox" @bind="_isAnonymous" />
             <span>Post anonymously (hide my display name)</span>
         </label>
 
@@ -279,23 +282,23 @@ else
 
         @if (!string.IsNullOrWhiteSpace(_errorMessage))
         {
-            <p class="capture-error" role="alert">@_errorMessage</p>
+            <p data-testid="report-error" class="capture-error" role="alert">@_errorMessage</p>
         }
 
-        <button type="button" class="btn-record-start" style="width: 100%;" disabled="@_submitting" @onclick="SubmitReportAsync">
+        <button type="button" data-testid="report-submit-btn" class="btn-record-start" style="width: 100%;" disabled="@_submitting" @onclick="SubmitReportAsync">
             @(_submitting ? "Saving Report & Photo Blobs…" : "Post Discovery to Trail Feed")
         </button>
     </div>
 
     @if (_submittedResult is not null)
     {
-        <div class="alert-success-mobile">
+        <div data-testid="report-submitted-alert" class="alert-success-mobile">
             <div>
                 <strong>Discovery Posted!</strong> Status: @_submittedResult.StatusCode
             </div>
             @if (!string.IsNullOrWhiteSpace(_submittedReturnUrl))
             {
-                <button type="button" class="btn-link-inline" @onclick="() => Navigation.NavigateTo(_submittedReturnUrl)">
+                <button type="button" data-testid="report-view-feed-btn" class="btn-link-inline" @onclick="() => Navigation.NavigateTo(_submittedReturnUrl)">
                     View Trail Feed →
                 </button>
             }

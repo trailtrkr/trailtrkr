@@ -1,4 +1,4 @@
-<article class="trail-card" @onclick="HandleSelect">
+<article class="trail-card" data-testid="official-trail-card" @onclick="HandleSelect">
     <div class="trail-card-header">
         <div class="trail-badge-row">
             @if (Trail.IsOfficial)
@@ -16,6 +16,7 @@
         @if (ShowBookmark)
         {
             <button type="button"
+                    data-testid="trail-bookmark-btn"
                     class="bookmark-btn @(Trail.IsSaved ? "saved" : "")"
                     title="@(Trail.IsSaved ? "Remove from Saved" : "Save Trail")"
                     @onclick:stopPropagation="true"

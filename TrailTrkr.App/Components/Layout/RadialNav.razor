@@ -28,6 +28,7 @@
         var active = IsActive(item);
 
         <button type="button"
+                data-testid="@($"radial-nav-{item.Icon}")"
                 class="radial-nav-item @(active ? "active" : "") @(item.IsPrimaryAction ? "accent" : "")"
                 style="--rx: @rx; --ry: @ry; --delay: @delay;"
                 tabindex="@(_isOpen ? 0 : -1)"
@@ -88,6 +89,7 @@
     }
 
     <button type="button"
+            data-testid="radial-nav-toggle"
             class="radial-burger-btn @(_isOpen ? "open" : "")"
             aria-expanded="@_isOpen"
             aria-label="@(_isOpen ? "Close navigation menu" : "Open navigation menu")"

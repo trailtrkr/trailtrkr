@@ -30,14 +30,14 @@ else if (_trail is null)
 }
 else
 {
-    <section class="mobile-screen">
+    <section class="mobile-screen" data-testid="custom-trail-detail-screen">
         <div class="detail-nav-row">
-            <button type="button" class="btn-icon-back" @onclick='() => Navigation.NavigateTo("/")'>
+            <button type="button" data-testid="custom-trail-back-btn" class="btn-icon-back" @onclick='() => Navigation.NavigateTo("/")'>
                 ← Back
             </button>
             @if (AuthService.IsAuthenticated)
             {
-                <button type="button" class="btn-icon-action" @onclick="ToggleEditMode">
+                <button type="button" data-testid="custom-trail-edit-toggle" class="btn-icon-action" @onclick="ToggleEditMode">
                     @(_editing ? "Cancel Edit" : "✎ Edit Trail & Tags")
                 </button>
             }
@@ -172,8 +172,8 @@ else
                 <div class="form-group-mobile">
                     <label>Tags</label>
                     <div class="capture-tag-input-row">
-                        <input class="form-input-mobile" placeholder="Add a tag (e.g., Loop, Shade)..." @bind="_newTag" />
-                        <button type="button" class="btn-icon-action" @onclick="AddTag">Add</button>
+                        <input data-testid="custom-trail-add-tag-input" class="form-input-mobile" placeholder="Add a tag (e.g., Loop, Shade)..." @bind="_newTag" />
+                        <button type="button" data-testid="custom-trail-add-tag-btn" class="btn-icon-action" @onclick="AddTag">Add</button>
                     </div>
                     <div class="species-chip-list" style="margin-top: .45rem;">
                         @foreach (var suggested in SuggestedTags)
@@ -201,7 +201,7 @@ else
                 </div>
 
                 <label class="flag-check" style="margin-bottom: .75rem;">
-                    <input type="checkbox" @bind="_editIsShared" />
+                    <input type="checkbox" data-testid="custom-trail-share-checkbox" @bind="_editIsShared" />
                     <span>Share this route with other TrailTrkr hikers</span>
                 </label>
 
@@ -211,10 +211,10 @@ else
                 }
 
                 <div class="recorder-controls-row">
-                    <button type="button" class="btn-primary-mobile" disabled="@_saving" @onclick="SaveChangesAsync">
+                    <button type="button" data-testid="custom-trail-save-btn" class="btn-primary-mobile" disabled="@_saving" @onclick="SaveChangesAsync">
                         @(_saving ? "Saving…" : "Save Changes")
                     </button>
-                    <button type="button" class="btn-danger-mobile" disabled="@_saving" @onclick="DeleteTrailAsync">
+                    <button type="button" data-testid="custom-trail-delete-btn" class="btn-danger-mobile" disabled="@_saving" @onclick="DeleteTrailAsync">
                         Delete Trail
                     </button>
                 </div>
@@ -254,7 +254,7 @@ else
 
         @if (!string.IsNullOrWhiteSpace(_saveNotice))
         {
-            <div class="alert-success-mobile">@_saveNotice</div>
+            <div data-testid="custom-trail-save-notice" class="alert-success-mobile">@_saveNotice</div>
         }
 
         <!-- Field Reports Feed on Custom Trail (Problems First) -->

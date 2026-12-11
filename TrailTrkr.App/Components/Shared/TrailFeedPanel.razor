@@ -4,31 +4,31 @@
 @inject IMediaBlobStore MediaStore
 @inject NavigationManager Navigation
 
-<div class="content-card">
+<div class="content-card" data-testid="trail-feed-panel">
     <div class="section-header-inline">
         <h3>Trail Field Feed</h3>
         @if (AllowPost && !string.IsNullOrWhiteSpace(CaptureUrl))
         {
-            <button type="button" class="btn-link-inline" @onclick='() => Navigation.NavigateTo(CaptureUrl)'>
+            <button type="button" data-testid="feed-post-discovery-btn" class="btn-link-inline" @onclick='() => Navigation.NavigateTo(CaptureUrl)'>
                 ＋ Post Discovery
             </button>
         }
     </div>
 
     <div class="filter-chip-row feed-filter-row" role="tablist" aria-label="Filter trail feed">
-        <button type="button" class="filter-chip @(_feedFilter == "ALL" ? "active" : "")"
+        <button type="button" data-testid="feed-filter-all" class="filter-chip @(_feedFilter == "ALL" ? "active" : "")"
                 @onclick='() => _feedFilter = "ALL"'>
             All (@_reports.Count)
         </button>
-        <button type="button" class="filter-chip @(_feedFilter == "PROBLEMS" ? "active" : "")"
+        <button type="button" data-testid="feed-filter-problems" class="filter-chip @(_feedFilter == "PROBLEMS" ? "active" : "")"
                 @onclick='() => _feedFilter = "PROBLEMS"'>
             ⚠ Problems (@_reports.Count(IsProblemReport))
         </button>
-        <button type="button" class="filter-chip @(_feedFilter == "WILDLIFE" ? "active" : "")"
+        <button type="button" data-testid="feed-filter-wildlife" class="filter-chip @(_feedFilter == "WILDLIFE" ? "active" : "")"
                 @onclick='() => _feedFilter = "WILDLIFE"'>
             🌿 Flora &amp; Fauna
         </button>
-        <button type="button" class="filter-chip @(_feedFilter == "PHENOMENA" ? "active" : "")"
+        <button type="button" data-testid="feed-filter-phenomena" class="filter-chip @(_feedFilter == "PHENOMENA" ? "active" : "")"
                 @onclick='() => _feedFilter = "PHENOMENA"'>
             🌩 Weather &amp; Land
         </button>
@@ -50,7 +50,7 @@
                 var initials = GetInitials(author);
                 var mediaList = GetReportMedia(report);
 
-                <article class="feed-post @(isProblem ? "feed-post-problem" : "")">
+                <article data-testid="feed-post-card" class="feed-post @(isProblem ? "feed-post-problem" : "")">
                     <header class="feed-post-header">
                         <div class="feed-author">
                             <span class="feed-avatar @(report.IsAnonymous ? "anon" : "")">@initials</span>

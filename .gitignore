@@ -48,6 +48,9 @@ project.fragment.lock.json
 
 # Test results / coverage
 [Tt]est[Rr]esult*/
+mobilewright-report/
+test-results/
+blob-report/
 [Bb]uild[Ll]og.*
 *.VisualState.xml
 TestResult.xml

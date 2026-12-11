@@ -1,12 +1,12 @@
 @inject IAuthService AuthService
 @inject NavigationManager Navigation
 
-<section class="mobile-screen">
+<section class="mobile-screen" data-testid="auth-required-card">
     <div class="empty-state-card">
         <h3>Sign In Required</h3>
         <p>@Message</p>
         <div class="detail-actions-row" style="margin-top: .75rem; justify-content: center;">
-            <button type="button" class="btn-primary-mobile" @onclick="GoToSignIn">
+            <button type="button" data-testid="auth-required-signin-btn" class="btn-primary-mobile" @onclick="GoToSignIn">
                 Sign In / Create Account
             </button>
         </div>

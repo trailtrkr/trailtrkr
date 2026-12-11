@@ -12,7 +12,7 @@
 }
 else
 {
-<section class="mobile-screen">
+<section class="mobile-screen" data-testid="saved-trails-screen">
     <div class="screen-header">
         <h1>Saved Trails</h1>
         <p>Your bookmarks and the trails you’ve drawn on this device.</p>
@@ -26,12 +26,12 @@ else
     {
         <div class="section-header">
             <h2>Custom trails</h2>
-            <button type="button" class="btn-link-inline" @onclick="ClearCustomTrailsAsync">Clear all</button>
+            <button type="button" data-testid="saved-clear-custom-btn" class="btn-link-inline" @onclick="ClearCustomTrailsAsync">Clear all</button>
         </div>
         <div class="trail-list">
             @foreach (var trail in _customTrails)
             {
-                <div class="trailhead-link">
+                <div class="trailhead-link" data-testid="saved-custom-trail-row">
                     <a class="trailhead-link-main" href="@($"custom-trail/{trail.Id}")">
                         <div class="trail-badge-row" style="margin-bottom: .25rem;">
                             <span class="badge-custom @(trail.Properties.IsShared ? "shared" : "personal")">

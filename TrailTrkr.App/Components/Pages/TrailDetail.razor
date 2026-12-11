@@ -22,16 +22,17 @@
 }
 else
 {
-    <section class="mobile-screen">
+    <section class="mobile-screen" data-testid="trail-detail-screen">
         <!-- Top Navigation Bar for Detail View -->
         <div class="detail-nav-row">
-            <button type="button" class="btn-icon-back" @onclick='() => Navigation.NavigateTo("/")'>
+            <button type="button" data-testid="trail-detail-back" class="btn-icon-back" @onclick='() => Navigation.NavigateTo("/")'>
                 ← Back
             </button>
 
             @if (AuthService.IsAuthenticated)
             {
                 <button type="button"
+                        data-testid="trail-detail-save-btn"
                         class="btn-icon-action @(_trail.IsSaved ? "saved" : "")"
                         @onclick="ToggleSave">
                     @(_trail.IsSaved ? "★ Saved" : "☆ Save Trail")
@@ -78,7 +79,7 @@ else
             </div>
         </div>
 
-        <a class="trailhead-link" href="@($"map?trailhead={Uri.EscapeDataString(_trail.Id)}")">
+        <a class="trailhead-link" data-testid="trail-detail-map-link" href="@($"map?trailhead={Uri.EscapeDataString(_trail.Id)}")">
             <span>
                 <strong>@(_trail.RouteCoordinates.Length >= 2 ? "View trail route on map" : "View trailhead on map")</strong>
                 <small>
@@ -96,10 +97,10 @@ else
         @if (AuthService.IsAuthenticated)
         {
             <div class="detail-actions-row">
-                <button type="button" class="btn-primary-mobile" @onclick="StartHikeOnTrail">
+                <button type="button" data-testid="trail-detail-start-hike" class="btn-primary-mobile" @onclick="StartHikeOnTrail">
                     🥾 Start Hike
                 </button>
-                <button type="button" class="btn-secondary-mobile" @onclick="OpenCaptureReport">
+                <button type="button" data-testid="trail-detail-snap-report" class="btn-secondary-mobile" @onclick="OpenCaptureReport">
                     📸 Snap Report
                 </button>
             </div>
@@ -153,7 +154,7 @@ else
         }
 
         <!-- Trail Safety Assessment (Read-only on mobile; managed by Park Admin & Dev Admin web portal) -->
-        <div class="content-card safety-card">
+        <div class="content-card safety-card" data-testid="trail-safety-card">
             <div class="section-header-inline">
                 <h3>Safety Assessment</h3>
                 @if (HasActiveOfficialClosure)

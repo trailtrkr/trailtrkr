@@ -9,7 +9,7 @@
 
 <PageTitle>Explore Trails • TrailTrkr</PageTitle>
 
-<section class="mobile-screen">
+<section class="mobile-screen" data-testid="explore-screen">
     <!-- Hero / Welcome Banner -->
     <div class="explore-hero">
         <div class="explore-hero-text">
@@ -22,13 +22,13 @@
         </div>
         @if (AuthService.IsAuthenticated)
         {
-            <button type="button" class="btn-quick-record" @onclick='() => Navigation.NavigateTo("/hike")'>
+            <button type="button" data-testid="explore-hero-cta" class="btn-quick-record" @onclick='() => Navigation.NavigateTo("/hike")'>
                 @(TrailService.IsRecording ? "Resume Active Hike" : "Start Hike & Turn-by-Turn")
             </button>
         }
         else
         {
-            <button type="button" class="btn-quick-record" @onclick="OpenSignIn">
+            <button type="button" data-testid="explore-hero-cta" class="btn-quick-record" @onclick="OpenSignIn">
                 Sign In to Record, Create &amp; Save
             </button>
         }
@@ -41,19 +41,21 @@
             <line x1="21" y1="21" x2="16.65" y2="16.65"/>
         </svg>
         <input type="search"
+               data-testid="explore-search-input"
                class="search-input"
                placeholder="Search trails, parks, or tags..."
                @bind="_searchQuery"
                @bind:event="oninput" />
         @if (!string.IsNullOrWhiteSpace(_searchQuery))
         {
-            <button type="button" class="search-clear-btn" @onclick="ClearSearch">✕</button>
+            <button type="button" data-testid="explore-search-clear" class="search-clear-btn" @onclick="ClearSearch">✕</button>
         }
     </div>
 
     <!-- Difficulty Filter Chips -->
     <div class="filter-chip-row" role="tablist" aria-label="Filter by difficulty">
         <button type="button"
+                data-testid="explore-filter-all"
                 class="filter-chip @(_selectedDifficulty is null ? "active" : "")"
                 @onclick="() => SetDifficulty(null)">
             All (@TrailService.GetTrails(_searchQuery, null).Count)
@@ -61,6 +63,7 @@
         @foreach (var diff in Enum.GetValues<TrailDifficulty>())
         {
             <button type="button"
+                    data-testid="@($"explore-filter-{diff.ToString().ToLowerInvariant()}")"
                     class="filter-chip @(_selectedDifficulty == diff ? "active" : "")"
                     @onclick="() => SetDifficulty(diff)">
                 @diff
@@ -107,7 +110,7 @@
         <div class="trail-list">
             @foreach (var custom in FilteredCustomTrails)
             {
-                <article class="trail-card" @onclick="() => OpenCustomTrailDetail(custom.Id)">
+                <article class="trail-card" data-testid="explore-custom-trail-card" @onclick="() => OpenCustomTrailDetail(custom.Id)">
                     <div class="trail-card-header">
                         <div class="trail-badge-row">
                             <span class="badge-custom @(custom.Properties.IsShared ? "shared" : "personal")">
@@ -192,7 +195,7 @@
         <div class="empty-state-card">
             <h3>No matching official trails</h3>
             <p>Try clearing your search or selecting a different difficulty filter.</p>
-            <button type="button" class="btn-secondary-mobile" @onclick="ResetFilters">
+            <button type="button" data-testid="explore-reset-filters-btn" class="btn-secondary-mobile" @onclick="ResetFilters">
                 Reset Filters
             </button>
         </div>

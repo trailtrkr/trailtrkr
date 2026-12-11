@@ -13,7 +13,7 @@
 
 <PageTitle>TrailTrkr</PageTitle>
 
-<section class="trail-map-screen" aria-label="Trail map">
+<section class="trail-map-screen" aria-label="Trail map" data-testid="trail-map-screen">
     <header class="mobile-topbar map-brand-topbar">
         <div class="brand-group" @onclick='() => Navigation.NavigateTo("/")'>
             <span class="brand-logo" aria-hidden="true">
@@ -36,7 +36,7 @@
                 </button>
             }
 
-            <button type="button" class="map-topbar-btn" disabled="@(!_ready)" @onclick="LocateMeAsync" title="Center on my location">
+            <button type="button" data-testid="map-locate-btn" class="map-topbar-btn" disabled="@(!_ready)" @onclick="LocateMeAsync" title="Center on my location">
                 Locate
             </button>
 
@@ -44,18 +44,18 @@
             {
                 @if (_drawing)
                 {
-                    <button type="button" class="map-topbar-btn" disabled="@_saving" @onclick="CancelDrawingAsync">Cancel</button>
+                    <button type="button" data-testid="map-cancel-draw-btn" class="map-topbar-btn" disabled="@_saving" @onclick="CancelDrawingAsync">Cancel</button>
                 }
                 else
                 {
-                    <button type="button" class="map-topbar-btn map-topbar-btn-primary" disabled="@(!_ready)" @onclick="BeginDrawingAsync">
+                    <button type="button" data-testid="map-draw-btn" class="map-topbar-btn map-topbar-btn-primary" disabled="@(!_ready)" @onclick="BeginDrawingAsync">
                         ＋ Draw
                     </button>
                 }
             }
             else
             {
-                <button type="button" class="map-topbar-btn map-topbar-btn-primary" @onclick="OpenSignIn">
+                <button type="button" data-testid="map-signin-btn" class="map-topbar-btn map-topbar-btn-primary" @onclick="OpenSignIn">
                     Sign In
                 </button>
             }
@@ -63,11 +63,11 @@
     </header>
 
     <div class="trail-map-stage">
-        <div class="trail-map-canvas" @ref="_canvas" aria-label="Topographic map"></div>
+        <div class="trail-map-canvas" data-testid="trail-map-canvas" role="region" @ref="_canvas" aria-label="Topographic map"></div>
 
         @if (_ready && !_drawing)
         {
-            <div class="map-legend-pill" aria-label="Map legend">
+            <div class="map-legend-pill" data-testid="map-legend" aria-label="Map legend">
                 <span class="legend-chip"><span class="legend-dot" style="background: #244d3c;"></span>Trails</span>
                 <span class="legend-chip"><span class="legend-dot" style="background: #d97706;"></span>Wildlife</span>
                 <span class="legend-chip"><span class="legend-dot" style="background: #dc2626;"></span>Condition</span>
@@ -80,7 +80,7 @@
 
         @if (!_ready)
         {
-            <div class="trail-map-state" role="status">
+            <div class="trail-map-state" data-testid="map-loading-state" role="status">
                 @if (_mapError is null)
                 {
                     <span>Loading terrain map…</span>
@@ -97,32 +97,32 @@
 
     @if (_drawing)
     {
-        <section class="trail-map-editor" aria-label="Draw a custom trail">
+        <section class="trail-map-editor" data-testid="trail-draw-editor" aria-label="Draw a custom trail">
             <div class="trail-map-progress">
                 <span>Tap the map to add points.</span>
-                <span aria-live="polite">@_points.Count pts · @FormatDistance(TrailLineString.MeasureMiles(_points))</span>
+                <span data-testid="trail-draw-progress" aria-live="polite">@_points.Count pts · @FormatDistance(TrailLineString.MeasureMiles(_points))</span>
             </div>
             <label for="trail-name">Trail name</label>
             <input id="trail-name" class="form-input-mobile" maxlength="@CustomTrailsController.MaxNameLength"
                    @bind="_name" @bind:event="oninput" disabled="@_saving" autocomplete="off" />
             <label class="flag-check trail-map-share-check">
-                <input type="checkbox" @bind="_shareTrail" disabled="@_saving" />
+                <input type="checkbox" data-testid="trail-draw-share" @bind="_shareTrail" disabled="@_saving" />
                 <span>Share route with other hikers (Community Custom badge)</span>
             </label>
             <div class="trail-map-actions">
-                <button type="button" class="btn-icon-action" disabled="@(_saving || _points.Count == 0)" @onclick="UndoAsync">Undo point</button>
-                <button type="button" class="btn-primary-mobile" disabled="@(_saving || _points.Count < 2 || string.IsNullOrWhiteSpace(_name))"
+                <button type="button" data-testid="trail-draw-undo" class="btn-icon-action" disabled="@(_saving || _points.Count == 0)" @onclick="UndoAsync">Undo point</button>
+                <button type="button" data-testid="trail-draw-save" class="btn-primary-mobile" disabled="@(_saving || _points.Count < 2 || string.IsNullOrWhiteSpace(_name))"
                         @onclick="SaveAsync">@(_saving ? "Saving…" : "Save trail")</button>
             </div>
         </section>
     }
     @if (_notice is not null)
     {
-        <div class="trail-map-notice trail-map-notice-row" role="status">
+        <div class="trail-map-notice trail-map-notice-row" data-testid="trail-map-notice" role="status">
             <span>@_notice</span>
             @if (_lastSavedCustomId is Guid savedId)
             {
-                <a class="btn-link-inline" href="@($"custom-trail/{savedId}")">Edit details &amp; tags →</a>
+                <a class="btn-link-inline" data-testid="trail-map-edit-saved-link" href="@($"custom-trail/{savedId}")">Edit details &amp; tags →</a>
             }
         </div>
     }

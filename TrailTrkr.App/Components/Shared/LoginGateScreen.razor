@@ -19,7 +19,7 @@
     </header>
 
     <main class="mobile-viewport login-gate-viewport">
-        <section class="mobile-screen">
+        <section class="mobile-screen" data-testid="login-gate-screen">
             <div class="explore-hero">
                 <div class="explore-hero-text">
                     <h1>Welcome to TrailTrkr</h1>
@@ -30,12 +30,14 @@
             <div class="content-card">
                 <div class="detail-actions-row" style="margin-bottom: .8rem;">
                     <button type="button"
+                            data-testid="auth-mode-signin"
                             class="@(_isRegisterMode ? "btn-secondary-mobile" : "btn-primary-mobile")"
                             style="flex: 1;"
                             @onclick="() => SwitchMode(false)">
                         Sign In
                     </button>
                     <button type="button"
+                            data-testid="auth-mode-register"
                             class="@(_isRegisterMode ? "btn-primary-mobile" : "btn-secondary-mobile")"
                             style="flex: 1;"
                             @onclick="() => SwitchMode(true)">
@@ -68,19 +70,19 @@
                     </p>
                 }
 
-                <button type="button" class="btn-primary-mobile" style="width: 100%;" disabled="@_busy" @onclick="SubmitAuthAsync">
+                <button type="button" data-testid="auth-submit-btn" class="btn-primary-mobile" style="width: 100%;" disabled="@_busy" @onclick="SubmitAuthAsync">
                     @(_busy
                         ? (_isRegisterMode ? "Creating Account…" : "Signing In…")
                         : (_isRegisterMode ? "Create TrailUser Account" : "Sign In"))
                 </button>
 
-                <button type="button" class="btn-secondary-mobile" style="width: 100%; margin-top: .5rem;" disabled="@_busy" @onclick="LoginDemoAsync">
+                <button type="button" data-testid="auth-demo-btn" class="btn-secondary-mobile" style="width: 100%; margin-top: .5rem;" disabled="@_busy" @onclick="LoginDemoAsync">
                     Use Demo TrailUser (explorer@trailtrkr.local)
                 </button>
 
                 @if (!string.IsNullOrWhiteSpace(_error))
                 {
-                    <p class="capture-error" style="margin-top: .65rem; border-radius: 8px;" role="alert">@_error</p>
+                    <p data-testid="auth-error" class="capture-error" style="margin-top: .65rem; border-radius: 8px;" role="alert">@_error</p>
                 }
             </div>
 
@@ -89,7 +91,7 @@
                 <p class="muted-text" style="margin-bottom: .7rem;">
                     Guest access gives <strong>read-only access</strong> to nearby available trails and the interactive map. Recording, creating trails, and saving require signing in.
                 </p>
-                <button type="button" class="btn-secondary-mobile" style="width: 100%;" disabled="@_busy" @onclick="ContinueAsGuest">
+                <button type="button" data-testid="auth-guest-btn" class="btn-secondary-mobile" style="width: 100%;" disabled="@_busy" @onclick="ContinueAsGuest">
                     Continue as Guest
                 </button>
             </div>
@@ -97,7 +99,7 @@
             <div class="content-card">
                 <div class="section-header-row" style="margin-bottom: .35rem;">
                     <h3 style="margin: 0;">API Server Connection</h3>
-                    <button type="button" class="btn-link-inline" @onclick="() => _showApiConfig = !_showApiConfig">
+                    <button type="button" data-testid="api-config-toggle" class="btn-link-inline" @onclick="() => _showApiConfig = !_showApiConfig">
                         @(_showApiConfig ? "Hide" : "Configure")
                     </button>
                 </div>
@@ -111,12 +113,12 @@
                         <label for="gate-api-url">TrailTrkr.Api Base URL</label>
                         <input id="gate-api-url" class="form-input-mobile" @bind="_apiBaseUrl" @bind:event="oninput" placeholder="http://192.168.1.X:5024" />
                     </div>
-                    <button type="button" class="btn-secondary-mobile" style="width: 100%;" disabled="@_testingApi" @onclick="TestApiAsync">
+                    <button type="button" data-testid="api-url-save-btn" class="btn-secondary-mobile" style="width: 100%;" disabled="@_testingApi" @onclick="TestApiAsync">
                         @(_testingApi ? "Testing Connection…" : "Save & Test Connection")
                     </button>
                     @if (!string.IsNullOrWhiteSpace(_apiStatus))
                     {
-                        <p class="@(_apiOk ? "trail-map-notice" : "capture-error")" style="margin-top: .55rem; border-radius: 8px;" role="status">@_apiStatus</p>
+                        <p data-testid="api-url-status" class="@(_apiOk ? "trail-map-notice" : "capture-error")" style="margin-top: .55rem; border-radius: 8px;" role="status">@_apiStatus</p>
                     }
                 }
             </div>

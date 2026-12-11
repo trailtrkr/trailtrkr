@@ -15,7 +15,7 @@
 }
 else
 {
-<section class="mobile-screen">
+<section class="mobile-screen" data-testid="profile-screen">
     <!-- Hiker Header Card -->
     <div class="profile-header-card">
         <div class="profile-avatar">@UserInitials</div>
@@ -53,7 +53,7 @@ else
     </div>
 
     <!-- Completed Hikes Log -->
-    <div class="content-card">
+    <div class="content-card" data-testid="profile-recent-hikes">
         <div class="section-header-inline">
             <h3>Recent Hikes</h3>
             <span class="section-count">@Activities.Count</span>
@@ -115,7 +115,7 @@ else
                 Signed in as <strong>@AuthService.CurrentUser.DisplayName</strong> (<code>@AuthService.CurrentUser.Email</code>).
                 Reports, bookmarks, custom trails, and hikes are linked to your account.
             </p>
-            <button type="button" class="btn-secondary-mobile" style="width: 100%;" disabled="@_authBusy" @onclick="LogoutAsync">
+            <button type="button" data-testid="profile-signout-btn" class="btn-secondary-mobile" style="width: 100%;" disabled="@_authBusy" @onclick="LogoutAsync">
                 Sign Out
             </button>
         }
@@ -195,7 +195,7 @@ else
                 <div class="setting-title">Offline Trail Cache</div>
                 <div class="setting-subtitle">Keep saved trails available without cellular signal</div>
             </div>
-            <input type="checkbox" @bind="TrailService.OfflineMapsEnabled" />
+            <input type="checkbox" data-testid="profile-offline-cache-checkbox" @bind="TrailService.OfflineMapsEnabled" />
         </label>
 
         <label class="setting-row">
@@ -203,7 +203,7 @@ else
                 <div class="setting-title">Use Metric Units (km / m)</div>
                 <div class="setting-subtitle">Switch display from miles/feet to kilometers/meters</div>
             </div>
-            <input type="checkbox" @bind="TrailService.UseMetricUnits" />
+            <input type="checkbox" data-testid="profile-metric-units-checkbox" @bind="TrailService.UseMetricUnits" />
         </label>
     </div>
 
@@ -219,13 +219,13 @@ else
             <input id="api-url-input" class="form-input-mobile" @bind="_apiBaseUrl" @bind:event="oninput" placeholder="http://192.168.1.X:5024" />
         </div>
 
-        <button type="button" class="btn-primary-mobile" style="width: 100%;" disabled="@_testingApi" @onclick="SaveAndTestApiAsync">
+        <button type="button" data-testid="profile-api-test-btn" class="btn-primary-mobile" style="width: 100%;" disabled="@_testingApi" @onclick="SaveAndTestApiAsync">
             @(_testingApi ? "Testing Connection…" : "Save & Test API Connection")
         </button>
 
         @if (!string.IsNullOrWhiteSpace(_apiStatusMessage))
         {
-            <p class="@(_apiConnected ? "trail-map-notice" : "capture-error")" style="margin-top: .6rem; border-radius: 8px;" role="status">@_apiStatusMessage</p>
+            <p data-testid="profile-api-status" class="@(_apiConnected ? "trail-map-notice" : "capture-error")" style="margin-top: .6rem; border-radius: 8px;" role="status">@_apiStatusMessage</p>
         }
     </div>
 </section>
